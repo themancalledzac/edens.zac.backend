@@ -1,9 +1,12 @@
 # =============================================================================
-# S3 Bucket -- Portfolio Images and DB Backups
+# S3 Bucket -- Portfolio Images
 # =============================================================================
 # Existing S3 bucket storing:
-#   - Original and web-optimized portfolio images
-#   - PostgreSQL database backups under db-backups/ prefix
+#   - Original and web-optimized portfolio images and GIFs (Image/*, Gif/*)
+#   - Ephemeral download ZIPs under downloads-tmp/ (served by presigned URL)
+#
+# Database backups do NOT belong here: this bucket is the public CDN origin. They go to the
+# private bucket in backups.tf.
 #
 # Public access block is currently disabled (all false) -- images are served
 # via CloudFront with OAC. The bucket policy restricts access to CloudFront only.
