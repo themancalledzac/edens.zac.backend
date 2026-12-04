@@ -7,7 +7,6 @@ import edens.zac.portfolio.backend.dao.LocationRepository;
 import edens.zac.portfolio.backend.dao.PersonRepository;
 import edens.zac.portfolio.backend.dao.TagRepository;
 import edens.zac.portfolio.backend.entity.CollectionContentEntity;
-import edens.zac.portfolio.backend.entity.CollectionEntity;
 import edens.zac.portfolio.backend.entity.ContentCameraEntity;
 import edens.zac.portfolio.backend.entity.ContentFilmTypeEntity;
 import edens.zac.portfolio.backend.entity.ContentGifEntity;
@@ -747,71 +746,6 @@ public class ContentService {
   }
 
   /**
-   * Every password-protected collection that contains this image. The per-image download endpoint
-   * must satisfy the gate for ALL of them: an image can belong to several collections at once
-   * (many-to-many via {@code collection_content}), and resolving a single arbitrary parent let an
-   * unprotected wrapper waive a protected gallery's password on a nondeterministic fraction of
-   * requests. Returns an empty list when the image is orphaned or every parent is unprotected.
-   */
-  @Transactional(readOnly = true)
-  public List<CollectionEntity> findProtectedCollectionsForImage(Long imageId) {
-    log.debug("Finding protected parent collections for image ID: {}", imageId);
-    return findProtectedCollectionsForContent(List.of(imageId));
-  }
-
-  /**
-   * Every password-protected collection that gates any image a collection ZIP download would
-   * return. The password on the slug in the URL is only half the question: under Rule B the same
-   * image may sit in a public wrapper and a protected gallery at once, so authorizing the requested
-   * collection alone let the wrapper waive the gallery's password -- the exact defect S1 closed on
-   * the per-image endpoint, on the endpoint that hands out whole ZIPs and, for a one-image subset,
-   * a 302 straight to a presigned full-resolution original.
-   *
-   * <p>Resolves precisely the images the download would serve (collection membership, then the
-   * optional {@code imageIds} subset filter, mirroring {@link #resolveCollectionDownloadEntries}),
-   * then batch-loads every collection those images belong to and keeps the protected ones. The
-   * membership read is deliberately repeated rather than threaded through the resolver: a download
-   * is rare and dominated by the ZIP itself, and an auth pass that computes its own answer cannot
-   * silently drift from the resolver's.
-   *
-   * <p>Returns an empty list when nothing the download would serve is gated.
-   */
-  @Transactional(readOnly = true)
-  public List<CollectionEntity> findProtectedCollectionsForCollectionDownload(
-      Long collectionId, Collection<Long> imageIds) {
-    log.debug("Finding protected parent collections for collection download {}", collectionId);
-    List<Long> resolvedIds =
-        findImagesForCollection(collectionId).stream().map(ContentImageEntity::getId).toList();
-    if (imageIds != null && !imageIds.isEmpty()) {
-      Set<Long> wanted = new HashSet<>(imageIds);
-      resolvedIds = resolvedIds.stream().filter(wanted::contains).toList();
-    }
-    return findProtectedCollectionsForContent(resolvedIds);
-  }
-
-  /**
-   * Shared fail-closed lookup behind both download gates: every password-protected collection that
-   * any of these content ids belongs to, batch-loaded in two queries regardless of id count.
-   */
-  private List<CollectionEntity> findProtectedCollectionsForContent(List<Long> contentIds) {
-    if (contentIds.isEmpty()) {
-      return List.of();
-    }
-    List<Long> collectionIds =
-        collectionRepository.findContentByContentIdsIn(contentIds).stream()
-            .map(CollectionContentEntity::getCollectionId)
-            .filter(Objects::nonNull)
-            .distinct()
-            .toList();
-    if (collectionIds.isEmpty()) {
-      return List.of();
-    }
-    return collectionRepository.findByIds(collectionIds).stream()
-        .filter(collection -> collection.getGalleryPassword() != null)
-        .toList();
-  }
-
-  /**
    * Resolve which S3 object to serve for a single-image download. Throws {@link
    * IllegalArgumentException} for unsupported formats and {@link ResourceNotFoundException} when
    * {@code format=original} is requested but the image has no stored original.
@@ -843,8 +777,8 @@ public class ContentService {
 
     String s3Key = extractS3Key(url);
     if (s3Key == null) {
-      throw new ResourceNotFoundException(
-          "Image " + imageId + " has no resolvable S3 key (url=" + url + ")");
+      log.warn("Image {} has no resolvable S3 key (url={})", imageId, url);
+      throw new ResourceNotFoundException("No downloadable file for image " + imageId);
     }
     String filename = sanitizeFilename(image.getOriginalFilename(), imageId, extension);
     return new DownloadResolution(s3Key, contentType, filename);
@@ -854,9 +788,8 @@ public class ContentService {
    * Resolve the per-image download targets for a collection ZIP, optionally restricted to a subset
    * of image ids. When {@code imageIds} is {@code null} or empty the whole collection is resolved;
    * otherwise the collection's images are filtered to those whose id is in {@code imageIds},
-   * preserving collection display order. Filtering only ever narrows the collection's own images,
-   * so an id that does not belong to this collection is silently dropped -- this is the auth
-   * boundary, and no image outside the authorized collection can be requested.
+   * preserving collection display order. An id that does not belong to this collection is dropped;
+   * the controller refuses such a request before it gets here.
    *
    * <p>Format resolution semantics are unchanged: for {@code format=original}, prefers {@code
    * imageUrlOriginal} per image but transparently falls back to {@code imageUrlWeb} (and the {@code

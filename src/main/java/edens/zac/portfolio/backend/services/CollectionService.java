@@ -554,16 +554,20 @@ public class CollectionService {
   }
 
   /**
-   * Find the raw {@link CollectionEntity} by slug. Used by download endpoints that key off the
-   * public slug. Throws {@link ResourceNotFoundException} when no row matches.
+   * Find the raw {@link CollectionEntity} by slug for the download route, applying the same
+   * visibility rule as the read path. Throws {@link ResourceNotFoundException} when no row matches
+   * or the caller may not see a HIDDEN collection.
    */
   @Transactional(readOnly = true)
-  public CollectionEntity findEntityBySlug(String slug) {
-    log.debug("Finding collection entity by slug: {}", slug);
-    return collectionRepository
-        .findBySlug(slug)
-        .orElseThrow(
-            () -> new ResourceNotFoundException("Collection not found with slug: " + slug));
+  public CollectionEntity findViewableEntityBySlug(String slug) {
+    log.debug("Finding viewable collection entity by slug: {}", slug);
+    CollectionEntity entity =
+        collectionRepository
+            .findBySlug(slug)
+            .orElseThrow(
+                () -> new ResourceNotFoundException("Collection not found with slug: " + slug));
+    enforceVisibility(entity, slug, isLocalEnvironment());
+    return entity;
   }
 
   /**
