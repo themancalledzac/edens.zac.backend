@@ -19,6 +19,11 @@ output "s3_bucket_arn" {
   value       = aws_s3_bucket.portfolio.arn
 }
 
+output "db_backup_bucket_name" {
+  description = "Private bucket for PostgreSQL dumps. Set DB_BACKUP_S3_BUCKET on EC2 to this. Null when disabled."
+  value       = local.db_backups_enabled ? aws_s3_bucket.db_backups[0].id : null
+}
+
 output "cloudfront_domain_name" {
   description = "Domain name of the CloudFront distribution"
   value       = aws_cloudfront_distribution.portfolio.domain_name

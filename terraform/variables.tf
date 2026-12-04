@@ -43,8 +43,28 @@ variable "ssh_allowed_cidr" {
 }
 
 variable "s3_bucket_name" {
-  description = "Name of the existing S3 bucket for portfolio images and DB backups"
+  description = "Name of the existing S3 bucket for portfolio images"
   type        = string
+}
+
+variable "db_backup_bucket_name" {
+  description = <<-EOT
+    Name of the private S3 bucket for PostgreSQL dumps (see backups.tf). Must differ from
+    s3_bucket_name. Leave empty (the default) to create no backup bucket.
+  EOT
+  type        = string
+  default     = ""
+}
+
+variable "db_backup_retention_days" {
+  description = "Days to keep each dump in the backup bucket before it expires"
+  type        = number
+  default     = 30
+
+  validation {
+    condition     = var.db_backup_retention_days >= 1
+    error_message = "db_backup_retention_days must be at least 1."
+  }
 }
 
 variable "api_origin_domain" {
