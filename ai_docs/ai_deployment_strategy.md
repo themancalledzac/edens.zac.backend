@@ -2,7 +2,7 @@
 
 ## Overview
 
-Single EC2 instance running Docker Compose with PostgreSQL 16 + Spring Boot 3.5 (Java 25) + optional Caddy reverse proxy for HTTPS. CI runs on GitHub Actions. Deployment is manual via SSH.
+Single EC2 instance running Docker Compose with PostgreSQL 16 + Spring Boot 3.5 (Java 25). A Caddy reverse proxy for HTTPS is in the repo but not yet running in production: Amplify still calls the backend over plain HTTP on port 8080 until the cutover in [ai_api_https_cutover.md](ai_api_https_cutover.md) is done. CI runs on GitHub Actions. Deployment is manual via SSH.
 
 **Design goals**: Cheap (single EC2), simple (a friend could clone and deploy), reliable (health checks, memory limits, backups).
 
@@ -18,7 +18,7 @@ Two separate Docker Compose stacks on the same EC2 instance:
 │  (separate stack)         (separate stack)              │
 │  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐  │
 │  │  PostgreSQL   │  │  Spring Boot │  │    Caddy     │  │
-│  │  (512M limit) │  │  (768M limit)│  │  (optional)  │  │
+│  │  (512M limit) │  │  (768M limit)│  │ (not yet on) │  │
 │  │  port 5432    │→ │  port 8080   │← │  ports 80/443│  │
 │  │  (internal)   │  │  (internal)  │  │  (public)    │  │
 │  └──────────────┘  └──────────────┘  └──────────────┘  │
@@ -38,8 +38,8 @@ Two separate Docker Compose stacks on the same EC2 instance:
 | File | Purpose | When to edit |
 |------|---------|-------------|
 | `Dockerfile` | Multi-stage build: Maven → JRE-alpine runtime | Changing Java version, build args, JVM flags |
-| `docker-compose.yml` | All services: database, backend, caddy | Adding services, changing ports, memory limits |
-| `Caddyfile` | HTTPS reverse proxy config | Changing domain, adding routes |
+| `docker-compose.yml` | Backend, plus Caddy under the `https` profile (the database is a separate stack) | Adding services, changing ports, memory limits |
+| `Caddyfile` | HTTPS reverse proxy for `API_DOMAIN` | Changing domain, adding routes |
 | `deploy.sh` | Deploy script (env check, DB check, build, restart, health check, rollback) | Changing deploy workflow |
 | `scripts/setup-ec2.sh` | One-time EC2 instance setup | Adding setup steps |
 | `scripts/backup-postgres.sh` | Automated PostgreSQL backup + S3 sync | Changing retention, backup format |
@@ -98,7 +98,7 @@ Push to any branch
 6. `docker compose build` (old container still serves traffic)
 7. `docker compose up -d --no-build --force-recreate backend` (container swap; DB is separate, unaffected)
 8. Wait up to 60s for `/actuator/health`, stopping early if the container crashes
-9. Healthy: drop `:previous` and prune dangling images. Unhealthy: tag the new build `:failed`, put `:previous` back as `:latest`, restart it, and exit 1
+9. Healthy: drop `:previous`, (re)start Caddy if `.env` sets `API_DOMAIN`, and prune dangling images. Unhealthy: tag the new build `:failed`, put `:previous` back as `:latest`, restart it, and exit 1
 
 **Key design decisions:**
 - Build happens before the swap, so downtime is the container restart only
@@ -129,11 +129,11 @@ Push to any branch
 | Service | Image | Memory Limit | Profile | Purpose |
 |---------|-------|-------------|---------|---------|
 | `backend` | edens.zac.backend:latest | 768M | (always) | Spring Boot application |
-| `caddy` | caddy:2-alpine | (default) | `production` | HTTPS reverse proxy |
+| `caddy` | caddy:2.10-alpine | 64M (`CADDY_MEMORY_LIMIT`) | `https` | HTTPS reverse proxy |
 
 **Profile usage:**
-- Production: `docker compose up -d` (backend only, DB runs from ~/portfolio-db/)
-- With HTTPS: `docker compose --profile production up -d` (adds Caddy)
+- Without `API_DOMAIN`: only `backend` runs (the DB runs from `~/portfolio-db/`). This is production today.
+- With `API_DOMAIN` in `.env`: `deploy.sh` also runs `docker compose --profile https up -d --no-deps --force-recreate caddy`.
 
 **Volumes:**
 - `caddy_data` — TLS certificates from Let's Encrypt
@@ -142,12 +142,15 @@ Push to any branch
 ### Caddyfile
 
 ```
-{$DOMAIN:localhost} {
-    reverse_proxy backend:8080
+{$API_DOMAIN} {
+	reverse_proxy backend:8080
 }
 ```
 
-Set `DOMAIN=api.yourdomain.com` in `.env` to enable automatic HTTPS via Let's Encrypt.
+Set `API_DOMAIN=api.yourdomain.com` in `.env`, with DNS already pointing at the instance, to get
+automatic HTTPS via Let's Encrypt. Caddy passes the frontend's `X-Real-IP` through unchanged, so
+the backend still sees the browser's IP (`config/ClientIp.java`). Steps and rollback:
+[ai_api_https_cutover.md](ai_api_https_cutover.md).
 
 ## EC2 Instance Setup
 
@@ -201,7 +204,7 @@ bash setup-ec2.sh
 │   └── ...
 └── repo/                   # Git clone of this repository
     ├── deploy.sh
-    ├── docker-compose.yml  # Backend + Caddy only (no database)
+    ├── docker-compose.yml  # Backend, plus Caddy under the https profile (no database)
     ├── Dockerfile
     ├── .env                # Copied from parent by deploy.sh
     └── ...
@@ -212,9 +215,9 @@ bash setup-ec2.sh
 | Port | Protocol | Source | Purpose |
 |------|----------|-------|---------|
 | 22 | TCP | Your IP | SSH access |
-| 80 | TCP | 0.0.0.0/0 | HTTP (Caddy redirect to HTTPS) |
-| 443 | TCP | 0.0.0.0/0 | HTTPS (Caddy with Let's Encrypt) |
-| 8080 | TCP | 0.0.0.0/0 | Required — Amplify (outside VPC) calls EC2 via public IP. InternalSecretFilter rejects unauthenticated requests. Can close if Caddy handles HTTPS on 443 instead. |
+| 80 | TCP | 0.0.0.0/0 | HTTP: Caddy's certificate challenge and redirect to HTTPS. In Terraform, not yet applied. |
+| 443 | TCP | 0.0.0.0/0 | HTTPS (Caddy with Let's Encrypt). In Terraform, not yet applied. |
+| 8080 | TCP | 0.0.0.0/0 | Plain HTTP. Amplify (outside the VPC) calls it via the public IP today. Closed by `backend_port_8080_public = false` after the HTTPS cutover. |
 
 **IMPORTANT:** Do NOT expose port 5432. Use SSH tunnel for local dev database access:
 ```bash
@@ -304,13 +307,15 @@ If the EC2 instance dies completely:
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `DOMAIN` | `localhost` | Domain for Caddy HTTPS (e.g., `api.example.com`) |
+| `API_DOMAIN` | (unset) | API hostname for Caddy HTTPS (e.g. `api.example.com`). Unset means no Caddy. |
+| `CADDY_MEMORY_LIMIT` | `64M` | Caddy container memory limit |
+| `BACKEND_BIND_ADDR` | `0.0.0.0` | Host interface for port 8080. Set `127.0.0.1` after the HTTPS cutover. |
 
 ### Amplify Environment Variables
 
 | Variable | Action | Purpose |
 |----------|--------|---------|
-| `API_URL` | Add | EC2 backend URL — server-side only, never in JS bundle |
+| `API_URL` | Add | Backend base URL, server-side only, never in JS bundle. `https://<API_DOMAIN>` after the HTTPS cutover. |
 | `NEXT_PUBLIC_APP_URL` | Add | Amplify app URL (e.g. `https://yourapp.amplifyapp.com`) — used by Server Components to build absolute proxy URLs |
 | `INTERNAL_API_SECRET` | Add | Same value as EC2 — injected by proxy into every backend request |
 | `NEXT_PUBLIC_ENV` | Add | Set to `production` — used by `isProduction()` check |
@@ -359,8 +364,8 @@ docker compose up -d
 
 ### Caddy won't get HTTPS certificate
 - Ensure port 80 AND 443 are open in security group
-- Ensure `DOMAIN` in `.env` points to this EC2's public IP via DNS
-- Check Caddy logs: `docker compose --profile production logs caddy`
+- Ensure `API_DOMAIN` in `.env` points to this EC2's public IP via DNS (DNS only, not proxied)
+- Check Caddy logs: `docker compose --profile https logs caddy`
 
 ## Remaining Manual Steps (Not Automated Yet)
 
@@ -432,7 +437,7 @@ distribution is unchanged.
 ### Rollout
 
 1. Set `api_origin_domain` in `terraform/terraform.tfvars` to the Caddy domain (bare host,
-   the same value as `DOMAIN` in the EC2 `.env`).
+   the same value as `API_DOMAIN` in the EC2 `.env`). Do the HTTPS cutover first.
 2. `terraform plan` — expect one new cache policy, one origin request policy, and a modified
    distribution. Distribution updates take ~15 minutes to propagate.
 3. `terraform apply`, then take the `api_read_base_url` output.
@@ -523,7 +528,7 @@ Currently logs are in Docker json-file driver (10MB max, 3 files). For searchabl
 
 - **Deploy script**: `deploy.sh` at repo root (env check, DB check, build, restart, health check, rollback)
 - **Database runs separately**: PostgreSQL runs from `~/portfolio-db/` as its own Docker Compose stack
-- **Profile `production`**: Adds Caddy reverse proxy for HTTPS
+- **Profile `https`**: Adds the Caddy reverse proxy. `deploy.sh` starts it only when `.env` sets `API_DOMAIN`; not yet on in production
 - **Memory limits are enforced**: 512M for DB (in portfolio-db stack), 768M for backend, via Docker deploy.resources
 - **JVM is capped**: `-Xmx512m` hard limit even without Docker memory enforcement
 - **No automatic deployment**: Merge to main does NOT deploy. Manual SSH required.

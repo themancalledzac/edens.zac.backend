@@ -1,0 +1,15 @@
+# HTTPS in front of the backend. Started by deploy.sh only when API_DOMAIN is set in .env.
+#
+# Caddy gets and renews a Let's Encrypt certificate for API_DOMAIN over port 80, redirects
+# http:// to https://, and proxies to the backend container on the compose network.
+#
+# Headers: Caddy passes X-Real-IP and X-Internal-Secret through untouched and sets its own
+# X-Forwarded-For/-Proto/-Host. The backend keys on X-Real-IP (config/ClientIp.java), which the
+# frontend BFF sets to the browser's IP, so do not add a header_up for X-Real-IP here: it would
+# replace the browser's IP with Amplify's.
+#
+# Runbook: ai_docs/ai_api_https_cutover.md
+
+{$API_DOMAIN} {
+	reverse_proxy backend:8080
+}

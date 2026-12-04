@@ -14,6 +14,9 @@
 # 1.8GB, so REQUIRED_FREE_MB defaults to 2000 and can be overridden (REQUIRED_FREE_MB=1500).
 # The escalated prune only runs when headroom is short, because re-pulling the base image costs
 # minutes. Never pass --remove-orphans: portfolio-postgres shows up as an orphan of this project.
+#
+# HTTPS: when .env sets API_DOMAIN, a healthy deploy also (re)starts the Caddy service (compose
+# profile "https", see Caddyfile). Unset, Caddy is never touched. Runbook: ai_docs/ai_api_https_cutover.md
 set -e
 
 echo "======================================"
@@ -198,6 +201,15 @@ wait_for_health || HEALTHY=false
 
 if [ "$HEALTHY" = true ]; then
   docker rmi "$IMAGE:previous" > /dev/null 2>&1 || true
+  API_DOMAIN_VALUE="$(env_value API_DOMAIN)"
+  if [ -n "$API_DOMAIN_VALUE" ]; then
+    echo ""
+    echo "API_DOMAIN is set; (re)starting Caddy for https://$API_DOMAIN_VALUE ..."
+    docker compose --profile https up -d --no-deps --force-recreate caddy \
+      || echo "WARNING: Caddy did not start. The backend is up, but https://$API_DOMAIN_VALUE is not serving."
+    echo "Check it: curl -sf https://$API_DOMAIN_VALUE/actuator/health"
+    echo "First start can take a minute while Caddy gets the certificate: docker compose --profile https logs caddy"
+  fi
   echo ""
   echo "Container Status:"
   docker compose ps
