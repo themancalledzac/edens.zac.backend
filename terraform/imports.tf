@@ -12,6 +12,10 @@
 # After a successful import, these blocks can remain in place (they are idempotent
 # once the resource is in state) or be removed.
 #
+# The 8080 rule (aws_vpc_security_group_ingress_rule.backend_api, sgr-01a9833be3517e60d)
+# has no import block: it is already in state, and it is now counted, so an import
+# block would fail the plan once backend_port_8080_public is false.
+#
 # NOTE: aws_s3_bucket_versioning and aws_s3_bucket_lifecycle_configuration
 # are intentionally NOT listed here. We need to verify whether those
 # configurations exist in AWS before importing them to avoid a plan diff.
@@ -30,11 +34,6 @@ import {
 import {
   to = aws_vpc_security_group_ingress_rule.ssh
   id = "sgr-0130ee2e54f67c05e"
-}
-
-import {
-  to = aws_vpc_security_group_ingress_rule.backend_api
-  id = "sgr-01a9833be3517e60d"
 }
 
 import {

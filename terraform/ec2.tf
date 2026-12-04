@@ -37,3 +37,23 @@ resource "aws_instance" "portfolio" {
     ignore_changes  = [ami, user_data]
   }
 }
+
+# =============================================================================
+# Elastic IP -- off by default
+# =============================================================================
+# Neither state nor this config has an EIP, so the instance's public IP changes
+# on a stop/start. Turning create_elastic_ip on attaches a new, fixed address
+# and the old public IP is released at once: anything still calling the old IP
+# (Amplify's API_URL, the DNS A record) breaks until it is updated. Order of
+# steps: ai_docs/ai_api_https_cutover.md.
+# =============================================================================
+
+resource "aws_eip" "portfolio" {
+  count    = var.create_elastic_ip ? 1 : 0
+  domain   = "vpc"
+  instance = aws_instance.portfolio.id
+
+  tags = {
+    Name = "portfolio-backend"
+  }
+}
