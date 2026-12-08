@@ -2,8 +2,9 @@
 # Dumps the production PostgreSQL database to ~/portfolio-backend/backups and keeps 7 days locally.
 # If DB_BACKUP_S3_BUCKET is set, also copies the dump to that private bucket under db-backups/.
 # The image bucket (AWS_PORTFOLIO_S3_BUCKET) is served by the public CDN, so the script refuses
-# to upload there. If BACKUP_HEALTHCHECK_URL is set, a successful run ends with a GET to it, so a
-# dead-man monitor alerts when a night is missed. See ai_docs/ai_deployment_strategy.md.
+# to upload there. BACKUP_HEALTHCHECK_URL is pinged only after a verified dump reached S3; with the
+# URL set and no bucket the run fails. With neither set it is a local-only backup and exits 0.
+# See ai_docs/ai_deployment_strategy.md.
 set -eo pipefail
 umask 077
 
@@ -16,6 +17,7 @@ export AWS_DEFAULT_REGION="${AWS_DEFAULT_REGION:-${AWS_REGION:-us-west-2}}"
 BACKUP_DIR="$HOME/portfolio-backend/backups"
 CONTAINER_NAME="portfolio-postgres"
 KEEP_DAYS=7
+MIN_DUMP_BYTES="${MIN_DUMP_BYTES:-10240}"
 DB_NAME="${POSTGRES_DB:-edens_zac}"
 DB_USER="${POSTGRES_USER:-zedens}"
 DATE=$(date +%Y%m%d_%H%M%S)
@@ -44,6 +46,15 @@ trap 'rm -f "$PARTIAL_FILE"' EXIT
 
 echo "Backing up PostgreSQL database: $DB_NAME"
 docker exec "$CONTAINER_NAME" pg_dump -U "$DB_USER" "$DB_NAME" | gzip > "$PARTIAL_FILE"
+if ! gzip -t "$PARTIAL_FILE"; then
+  echo "ERROR: the dump is not a valid gzip file. Not keeping it." >&2
+  exit 1
+fi
+DUMP_BYTES=$(wc -c < "$PARTIAL_FILE" | tr -d ' ')
+if [ "$DUMP_BYTES" -lt "$MIN_DUMP_BYTES" ]; then
+  echo "ERROR: the dump is $DUMP_BYTES bytes, under the $MIN_DUMP_BYTES-byte minimum. Not keeping it." >&2
+  exit 1
+fi
 mv "$PARTIAL_FILE" "$BACKUP_FILE"
 
 echo "Backup saved: $BACKUP_FILE ($(du -h "$BACKUP_FILE" | cut -f1))"
@@ -53,12 +64,19 @@ find "$BACKUP_DIR" -name "postgres_*.sql.gz" -mtime +"$KEEP_DAYS" -delete
 find "$BACKUP_DIR" -name "postgres_*.sql.gz.partial" -delete
 
 if [ -z "$DB_BACKUP_S3_BUCKET" ]; then
+  if [ -n "$BACKUP_HEALTHCHECK_URL" ]; then
+    echo "ERROR: BACKUP_HEALTHCHECK_URL is set but DB_BACKUP_S3_BUCKET is not. The dump is on this" >&2
+    echo "       host only. Not pinging the health check." >&2
+    exit 1
+  fi
   echo "DB_BACKUP_S3_BUCKET is not set: skipping the S3 copy. The dump is on this host only."
-else
-  echo "Copying backup to s3://$DB_BACKUP_S3_BUCKET/db-backups/ ..."
-  aws s3 cp "$BACKUP_FILE" "s3://$DB_BACKUP_S3_BUCKET/db-backups/" --storage-class STANDARD_IA
-  echo "S3 copy complete"
+  echo "Backup complete (local only)"
+  exit 0
 fi
+
+echo "Copying backup to s3://$DB_BACKUP_S3_BUCKET/db-backups/ ..."
+aws s3 cp "$BACKUP_FILE" "s3://$DB_BACKUP_S3_BUCKET/db-backups/" --storage-class STANDARD_IA
+echo "S3 copy complete"
 
 if [ -n "$BACKUP_HEALTHCHECK_URL" ]; then
   if curl -fs -m 10 --retry 3 -o /dev/null "$BACKUP_HEALTHCHECK_URL"; then

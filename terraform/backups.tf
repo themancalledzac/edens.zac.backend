@@ -7,7 +7,9 @@
 #
 # The app's IAM user gets PutObject on db-backups/* and the bucket policy denies it every other
 # S3 action here, whatever its console-managed policy allows. It can still overwrite a dump, so
-# Object Lock (governance mode) keeps every version for db_backup_retention_days. Restores, and
+# Object Lock (governance mode) keeps every version for db_backup_retention_days from its upload,
+# so the lifecycle can drop noncurrent versions a day after they stop being current: a dump lives
+# about retention + 1 day, and an overwritten one is still held until its lock ends. Restores, and
 # any early cleanup (s3:BypassGovernanceRetention), use the owner's own credentials.
 # =============================================================================
 
@@ -103,7 +105,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "db_backups" {
     }
 
     noncurrent_version_expiration {
-      noncurrent_days = var.db_backup_retention_days
+      noncurrent_days = 1
     }
 
     abort_incomplete_multipart_upload {
