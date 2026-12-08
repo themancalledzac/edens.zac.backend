@@ -5,6 +5,10 @@
 # failed restore leaves nothing half-loaded. See ai_docs/ai_deployment_strategy.md for the steps.
 set -eo pipefail
 
+# shellcheck source=scripts/backup-env.sh
+source "$(dirname "${BASH_SOURCE[0]}")/backup-env.sh"
+load_backup_env POSTGRES_DB POSTGRES_USER
+
 CONTAINER_NAME="portfolio-postgres"
 DB_USER="${POSTGRES_USER:-zedens}"
 
@@ -34,7 +38,7 @@ if [ "$TABLE_COUNT" != "0" ]; then
   echo ""
   echo "To replace the live database, stop the app first, then recreate it:"
   echo "  (cd ~/portfolio-backend/repo && docker compose stop backend)"
-  echo "  docker exec $CONTAINER_NAME dropdb -U $DB_USER $TARGET_DB"
+  echo "  docker exec $CONTAINER_NAME dropdb --force -U $DB_USER $TARGET_DB"
   echo "  docker exec $CONTAINER_NAME createdb -U $DB_USER -O $DB_USER $TARGET_DB"
   echo ""
   echo "To test a backup without touching the live database, restore into a scratch one:"

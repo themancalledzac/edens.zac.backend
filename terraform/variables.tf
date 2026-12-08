@@ -57,13 +57,13 @@ variable "db_backup_bucket_name" {
 }
 
 variable "db_backup_retention_days" {
-  description = "Days to keep each dump in the backup bucket before it expires"
+  description = "Days each dump is kept and Object Lock protected in the backup bucket. STANDARD_IA bills 30 days minimum."
   type        = number
   default     = 30
 
   validation {
-    condition     = var.db_backup_retention_days >= 1
-    error_message = "db_backup_retention_days must be at least 1."
+    condition     = var.db_backup_retention_days >= 30
+    error_message = "db_backup_retention_days must be at least 30 (STANDARD_IA bills 30 days minimum anyway)."
   }
 }
 

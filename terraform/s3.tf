@@ -8,9 +8,8 @@
 # Database backups do NOT belong here: this bucket is the public CDN origin. They go to the
 # private bucket in backups.tf.
 #
-# Public access block is currently disabled (all false) -- images are served
-# via CloudFront with OAC. The bucket policy restricts access to CloudFront only.
-# TODO: Enable public access block after confirming no impact on CloudFront OAC.
+# Public access is blocked (all four settings on); images are served via CloudFront
+# with OAC, and the bucket policy restricts reads to CloudFront only.
 #
 # Import:
 #   terraform import aws_s3_bucket.portfolio edens.zac.portfolio

@@ -5,9 +5,10 @@
 # DB_BACKUP_S3_BUCKET is set on EC2. The image bucket is served by the public CDN, so dumps
 # must never go there. Nothing here is created while var.db_backup_bucket_name is empty.
 #
-# The app's IAM user gets PutObject on db-backups/* only. It cannot list, read or delete
-# backups, so a leaked app key cannot remove them; versioning keeps overwritten objects.
-# Restores are downloaded with the owner's own credentials.
+# The app's IAM user gets PutObject on db-backups/* and the bucket policy denies it every other
+# S3 action here, whatever its console-managed policy allows. It can still overwrite a dump, so
+# Object Lock (governance mode) keeps every version for db_backup_retention_days. Restores, and
+# any early cleanup (s3:BypassGovernanceRetention), use the owner's own credentials.
 # =============================================================================
 
 locals {
@@ -17,6 +18,8 @@ locals {
 resource "aws_s3_bucket" "db_backups" {
   count  = local.db_backups_enabled ? 1 : 0
   bucket = var.db_backup_bucket_name
+
+  object_lock_enabled = true
 
   lifecycle {
     prevent_destroy = true
@@ -67,6 +70,20 @@ resource "aws_s3_bucket_versioning" "db_backups" {
   }
 }
 
+resource "aws_s3_bucket_object_lock_configuration" "db_backups" {
+  count  = local.db_backups_enabled ? 1 : 0
+  bucket = aws_s3_bucket.db_backups[0].id
+
+  depends_on = [aws_s3_bucket_versioning.db_backups]
+
+  rule {
+    default_retention {
+      mode = "GOVERNANCE"
+      days = var.db_backup_retention_days
+    }
+  }
+}
+
 resource "aws_s3_bucket_lifecycle_configuration" "db_backups" {
   count  = local.db_backups_enabled ? 1 : 0
   bucket = aws_s3_bucket.db_backups[0].id
@@ -86,7 +103,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "db_backups" {
     }
 
     noncurrent_version_expiration {
-      noncurrent_days = 7
+      noncurrent_days = var.db_backup_retention_days
     }
 
     abort_incomplete_multipart_upload {
@@ -118,6 +135,18 @@ resource "aws_s3_bucket_policy" "db_backups" {
             "aws:SecureTransport" = "false"
           }
         }
+      },
+      {
+        Sid    = "DenyAppUserExceptPut"
+        Effect = "Deny"
+        Principal = {
+          AWS = aws_iam_user.portfolio_s3_uploader.arn
+        }
+        NotAction = "s3:PutObject"
+        Resource = [
+          aws_s3_bucket.db_backups[0].arn,
+          "${aws_s3_bucket.db_backups[0].arn}/*",
+        ]
       }
     ]
   })

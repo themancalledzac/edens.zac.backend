@@ -17,6 +17,10 @@ sudo dnf install -y docker git
 sudo systemctl enable --now docker
 sudo usermod -aG docker $USER
 
+echo "Installing cron (not included in Amazon Linux 2023)..."
+sudo dnf install -y cronie
+sudo systemctl enable --now crond
+
 # Install Docker Compose plugin
 echo "Installing Docker Compose..."
 sudo mkdir -p /usr/local/lib/docker/cli-plugins
@@ -65,7 +69,7 @@ echo "     bash ~/portfolio-backend/repo/deploy.sh"
 echo ""
 echo "  4. (Optional) Set up automatic database backups:"
 echo "     crontab -e"
-echo "     Add: 0 3 * * * bash ~/portfolio-backend/repo/scripts/backup-postgres.sh"
+echo "     Add: 0 3 * * * bash ~/portfolio-backend/repo/scripts/backup-postgres.sh >> ~/portfolio-backend/backups/backup.log 2>&1"
 echo "     Set DB_BACKUP_S3_BUCKET in ~/portfolio-backend/.env to the private backup bucket"
 echo "     (never the image bucket), or dumps stay on this host only."
 echo ""

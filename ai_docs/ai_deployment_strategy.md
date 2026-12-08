@@ -239,15 +239,19 @@ With memory limits set (512M DB + 768M app = 1.28GB), a 2GB instance leaves room
 ### Automated Backups
 
 **Script:** `scripts/backup-postgres.sh`
-**Schedule:** Add to crontab: `0 3 * * * bash ~/portfolio-backend/repo/scripts/backup-postgres.sh`
-**Retention:** 7 days on the host. In S3, `db_backup_retention_days` (default 30), plus 7 days for overwritten versions.
+**Schedule:** Add to crontab: `0 3 * * * bash ~/portfolio-backend/repo/scripts/backup-postgres.sh >> ~/portfolio-backend/backups/backup.log 2>&1`. Amazon Linux 2023 needs `cronie`, which `scripts/setup-ec2.sh` installs.
+**Retention:** 7 days on the host. In S3, `db_backup_retention_days` (default and minimum 30). Overwritten versions are kept for the same period.
 
 **What it does:**
-1. `pg_dump` via Docker exec, gzipped, saved to `~/portfolio-backend/backups/` (mode 600)
-2. Deletes local backups older than 7 days
-3. If `DB_BACKUP_S3_BUCKET` is set in `~/portfolio-backend/.env`, copies the dump to `s3://$DB_BACKUP_S3_BUCKET/db-backups/` (STANDARD_IA). If it is unset, it says so and skips the copy.
+1. Reads only the keys it needs from `~/portfolio-backend/.env` (via `scripts/backup-env.sh`). The region defaults to `us-west-2`.
+2. `pg_dump` via Docker exec, gzipped to a `.partial` file, renamed to `~/portfolio-backend/backups/postgres_<db>_<timestamp>.sql.gz` (mode 600) only if the dump succeeded
+3. Deletes local backups older than 7 days
+4. If `DB_BACKUP_S3_BUCKET` is set, copies the dump to `s3://$DB_BACKUP_S3_BUCKET/db-backups/` (STANDARD_IA). If it is unset, it says so and skips the copy. A value that is not a bare bucket name, or equals the image bucket, stops the script.
+5. If `BACKUP_HEALTHCHECK_URL` is set, sends a GET to it. The URL is never printed.
 
-**Where dumps go in S3:** a private bucket created by `terraform/backups.tf` when `db_backup_bucket_name` is set. Public access is blocked, encryption and versioning are on, and old dumps expire. The app's IAM user may only `PutObject` under `db-backups/` there. It cannot read, list or delete backups.
+**Knowing a backup failed:** cron output goes to `backup.log`, which nobody reads. Set `BACKUP_HEALTHCHECK_URL` to a dead-man check (for example a free healthchecks.io check with a 1-day period and a few hours' grace) that emails you when no ping arrives. Any failure before the end of the script, including a failed S3 copy, means no ping.
+
+**Where dumps go in S3:** a private bucket created by `terraform/backups.tf` when `db_backup_bucket_name` is set. Public access is blocked, encryption and versioning are on, and dumps expire after the retention period. The app's IAM user may `PutObject` under `db-backups/`; the bucket policy denies it every other action, whatever its console-managed policy allows. It can still overwrite a dump by name, so Object Lock in governance mode keeps every version for the retention period. Deleting a version early needs `s3:BypassGovernanceRetention`, which only your own admin credentials have.
 
 Never point `DB_BACKUP_S3_BUCKET` at the image bucket (`AWS_PORTFOLIO_S3_BUCKET`). That bucket is the CloudFront origin, so anything in it can be fetched by URL. The script refuses to upload when the two are equal, and the image bucket policy denies CloudFront on `db-backups/*` as a second guard.
 
@@ -273,7 +277,7 @@ Replace the live database:
 
 ```bash
 cd ~/portfolio-backend/repo && docker compose stop backend
-docker exec portfolio-postgres dropdb -U zedens edens_zac
+docker exec portfolio-postgres dropdb --force -U zedens edens_zac
 docker exec portfolio-postgres createdb -U zedens -O zedens edens_zac
 bash ~/portfolio-backend/repo/scripts/restore-postgres.sh ~/portfolio-backend/backups/postgres_edens_zac_20260314_030000.sql.gz
 docker compose up -d backend
@@ -281,11 +285,12 @@ docker compose up -d backend
 
 ### Disaster Recovery
 
-If the EC2 instance dies completely:
+If the EC2 instance dies completely, restore the data before the backend starts. On startup Flyway creates the schema, and the restore script refuses a database that has tables.
+
 1. Launch new EC2 instance
 2. Run `scripts/setup-ec2.sh`
 3. Configure `~/portfolio-backend/.env`, including `DB_BACKUP_S3_BUCKET`
-4. Deploy: `bash ~/portfolio-backend/repo/deploy.sh`
+4. Start only the database: `mkdir -p ~/portfolio-db && cp ~/portfolio-backend/repo/scripts/ec2-postgres/docker-compose.yml ~/portfolio-db/`, create `~/portfolio-db/.env` from `scripts/ec2-postgres/env.template`, then `cd ~/portfolio-db && docker compose up -d`
 5. Download the latest dump with your own AWS credentials (the app key cannot read the backup bucket), copy it to the instance, and restore it into the empty database:
    ```bash
    aws s3 ls s3://<backup-bucket>/db-backups/ | sort | tail -1
@@ -293,6 +298,7 @@ If the EC2 instance dies completely:
    scp postgres_edens_zac_<timestamp>.sql.gz ec2-user@<host>:~/portfolio-backend/backups/
    bash ~/portfolio-backend/repo/scripts/restore-postgres.sh ~/portfolio-backend/backups/postgres_edens_zac_<timestamp>.sql.gz
    ```
+6. Deploy: `bash ~/portfolio-backend/repo/deploy.sh`. Flyway finds the restored schema and applies only newer migrations.
 
 **Recovery time:** ~15-20 minutes (assuming S3 backups exist)
 **Data loss window:** Up to 24 hours (daily backup frequency)
@@ -389,9 +395,8 @@ These require manual action on the EC2 instance or AWS console:
 
 ### P1 — Reliability
 - [x] **Backup cron job running:** `0 3 * * * bash ~/portfolio-backend/repo/scripts/backup-postgres.sh >> ~/portfolio-backend/backups/backup.log 2>&1`
-- [x] **AWS CLI installed and working** — S3 sync confirmed working
+- [x] **AWS CLI installed**
 - [x] **Log rotation configured** — `/etc/logrotate.d/portfolio-backup` (weekly, 4 rotations, compressed)
-- [ ] **Add `cronie` to `setup-ec2.sh`** — not installed by default on Amazon Linux 2023; needed for cron jobs
 
 ### P2 — BFF Proxy Security Hardening — SHIPPED ✅ (2026-03-14)
 
@@ -544,6 +549,6 @@ Currently logs are in Docker json-file driver (10MB max, 3 files). For searchabl
 - **JVM is capped**: `-Xmx512m` hard limit even without Docker memory enforcement
 - **No automatic deployment**: Merge to main does NOT deploy. Manual SSH required.
 - **Database is co-located**: PostgreSQL runs on same EC2 instance but in a separate Docker Compose stack (`~/portfolio-db/`)
-- **Backups go to S3**: If AWS CLI is installed and `AWS_PORTFOLIO_S3_BUCKET` is set
+- **Backups go to a private S3 bucket**: only when `DB_BACKUP_S3_BUCKET` is set, never the image bucket
 - **Legacy MySQL scripts exist**: `scripts/backup-database.sh`, `scripts/restore-database.sh`, `scripts/migrate-from-rds.sh` — these are deprecated, PostgreSQL equivalents are `scripts/backup-postgres.sh` and `scripts/restore-postgres.sh`
 - **Security**: Port 5432 should NOT be in the security group. Use SSH tunnel.

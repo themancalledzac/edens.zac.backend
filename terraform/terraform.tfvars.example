@@ -41,7 +41,7 @@ s3_bucket_name = "your-domain.portfolio"
 # Copy the db_backup_bucket_name output into DB_BACKUP_S3_BUCKET in the EC2 .env.
 # db_backup_bucket_name = "your-domain.portfolio-db-backups"
 
-# Days each dump is kept in the backup bucket (default: 30)
+# Days each dump is kept and Object Lock protected in the backup bucket (default and minimum: 30)
 # db_backup_retention_days = 30
 
 # Public domain of the Caddy/EC2 API origin, to front /api/read/* with CloudFront.
