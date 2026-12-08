@@ -9,6 +9,8 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class DiskImportRootsTest {
 
@@ -98,6 +100,26 @@ class DiskImportRootsTest {
   void refusesEverythingWhenNoRootIsConfigured() {
     assertThatThrownBy(() -> roots(" , ").resolve(inside.toString()))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void refusesAFolderUnderARoot() {
+    assertThatThrownBy(() -> roots(root.toString()).resolve(root.resolve("2026").toString()))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void refusesTheRootItself() {
+    assertThatThrownBy(() -> roots(root.toString()).resolve(root.toString()))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"/", " / ", "/tmp,/", "//"})
+  void refusesToStartWithTheFilesystemRootAsARoot(String configured) {
+    assertThatThrownBy(() -> roots(configured))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("filesystem root");
   }
 
   @Test

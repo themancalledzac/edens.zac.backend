@@ -56,7 +56,8 @@ env_value() {
 check_prod_env() {
   local problems=()
   local profile rp_id origins
-  profile="$(env_value SPRING_PROFILES_ACTIVE)"
+  profile="$(docker compose config 2>/dev/null \
+    | sed -n -E 's/^[[:space:]]+SPRING_PROFILES_ACTIVE:[[:space:]]*"?([^"]*)"?[[:space:]]*$/\1/p' | head -n1)"
   if [ "$profile" != "prod" ]; then
     problems+=("SPRING_PROFILES_ACTIVE must be exactly prod, got '$profile'")
   fi
