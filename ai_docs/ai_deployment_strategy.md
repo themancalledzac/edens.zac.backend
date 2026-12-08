@@ -133,7 +133,7 @@ Push to any branch
 
 **Profile usage:**
 - Without `API_DOMAIN`: only `backend` runs (the DB runs from `~/portfolio-db/`). This is production today.
-- With `API_DOMAIN` in `.env`: `deploy.sh` also runs `docker compose --profile https up -d --no-deps --force-recreate --pull always caddy` and fails unless `https://<API_DOMAIN>/actuator/health` answers through it.
+- With `API_DOMAIN` in `.env`: `deploy.sh` also pulls the Caddy image (a failed pull only warns), recreates `caddy`, and fails unless `https://<API_DOMAIN>/actuator/health` answers through it.
 
 **Volumes:**
 - `caddy_data` — TLS certificates from Let's Encrypt

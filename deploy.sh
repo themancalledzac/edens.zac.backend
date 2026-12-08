@@ -16,7 +16,8 @@
 # minutes. Never pass --remove-orphans: portfolio-postgres shows up as an orphan of this project.
 #
 # HTTPS: when .env sets API_DOMAIN, a healthy deploy also pulls and restarts the Caddy service
-# (compose profile "https", see Caddyfile) and fails unless /actuator/health answers through it.
+# (compose profile "https", see Caddyfile). A failed pull only warns and keeps the image on the
+# host; the deploy fails only if /actuator/health does not answer through Caddy.
 # Unset, Caddy is never touched. Runbook: ai_docs/ai_api_https_cutover.md
 set -e
 
@@ -206,18 +207,20 @@ if [ "$HEALTHY" = true ]; then
   if [ -n "$API_DOMAIN_VALUE" ]; then
     echo ""
     echo "API_DOMAIN is set; (re)starting Caddy for https://$API_DOMAIN_VALUE ..."
+    docker compose --profile https pull caddy \
+      || echo "WARNING: could not pull the Caddy image; using the one already on this host."
+    docker compose --profile https up -d --no-deps --force-recreate caddy \
+      || echo "WARNING: docker compose up for Caddy failed; checking whether HTTPS still answers."
     CADDY_OK=false
-    if docker compose --profile https up -d --no-deps --force-recreate --pull always caddy; then
-      for i in $(seq 1 $HEALTH_RETRIES); do
-        if curl -sf --resolve "$API_DOMAIN_VALUE:443:127.0.0.1" \
-          "https://$API_DOMAIN_VALUE/actuator/health" > /dev/null 2>&1; then
-          echo "Caddy is serving https://$API_DOMAIN_VALUE (took ~$((i * 2))s)"
-          CADDY_OK=true
-          break
-        fi
-        sleep 2
-      done
-    fi
+    for i in $(seq 1 $HEALTH_RETRIES); do
+      if curl -sf --max-time 5 --resolve "$API_DOMAIN_VALUE:443:127.0.0.1" \
+        "https://$API_DOMAIN_VALUE/actuator/health" > /dev/null 2>&1; then
+        echo "Caddy is serving https://$API_DOMAIN_VALUE (took ~$((i * 2))s)"
+        CADDY_OK=true
+        break
+      fi
+      sleep 2
+    done
     if [ "$CADDY_OK" = false ]; then
       docker compose --profile https logs --tail=40 caddy
       echo ""

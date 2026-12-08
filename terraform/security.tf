@@ -63,7 +63,7 @@ resource "aws_vpc_security_group_ingress_rule" "https" {
 resource "aws_vpc_security_group_ingress_rule" "http" {
   count             = var.api_https_ports_open ? 1 : 0
   security_group_id = aws_security_group.portfolio.id
-  description       = "HTTP -- Caddy ACME challenge and redirect to HTTPS"
+  description       = "HTTP -- Caddy ACME challenge only; every other request gets 426"
   ip_protocol       = "tcp"
   from_port         = 80
   to_port           = 80

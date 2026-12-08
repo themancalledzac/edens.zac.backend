@@ -310,6 +310,12 @@ use the invite flow, which doubles as a password reset for an active account:
 3. Open the link and set a new password. Accepting it revokes your other sessions and logs you
    in with the new password.
 
+Then clear `ADMIN_BOOTSTRAP_PASSWORD` in `~/portfolio-backend/.env` (leave
+`ADMIN_BOOTSTRAP_EMAIL`). It may hold the old password, and it is only read to create the admin
+account when that account does not exist, so it never overwrites the new password. Leaving it
+empty means a copy of a leaked password no longer sits on the server. It takes effect at the next
+backend restart; no restart is needed for that alone.
+
 Rollback: none needed.
 
 #### 9d. Decide: client-gallery passwords and share links
@@ -377,7 +383,13 @@ Rollback: none needed.
 ## Emergency fallback
 
 Use this when Caddy or the certificate is broken after step 8 and the site is down. It puts
-Amplify back on plain HTTP port 8080 without a rebuild.
+Amplify back on plain HTTP port 8080. The backend needs no image rebuild, but Amplify does need a
+new frontend build to pick up the changed `API_URL`. Expect the site to stay down for about 20
+minutes: a few minutes for steps 1 to 3, then about 15 for the Amplify build.
+
+First spend a minute on the cheap fixes, since they are faster than the fallback: read Caddy's
+logs (command at the end of this section), and restart Caddy with the Caddy-only command from
+"Running env-only changes without a rebuild".
 
 1. Reopen port 8080. Fastest: EC2 console, security group `launch-wizard-1`, add inbound TCP 8080
    from `0.0.0.0/0`. Or set `backend_port_8080_public = true` and
