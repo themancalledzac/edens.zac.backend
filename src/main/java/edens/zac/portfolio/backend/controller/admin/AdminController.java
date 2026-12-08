@@ -7,7 +7,6 @@ import edens.zac.portfolio.backend.model.ContentImageUpdateRequest;
 import edens.zac.portfolio.backend.model.ContentModel;
 import edens.zac.portfolio.backend.model.ContentModels;
 import edens.zac.portfolio.backend.model.ContentRequests;
-import edens.zac.portfolio.backend.model.DiskUploadRequest;
 import edens.zac.portfolio.backend.model.GeneralMetadataDTO;
 import edens.zac.portfolio.backend.model.ImageSearchFilter;
 import edens.zac.portfolio.backend.model.ImageUploadResult;
@@ -74,20 +73,12 @@ class AdminController {
   private final JobTrackingService jobTrackingService;
   private final MetadataService metadataService;
 
-  // ============================================================================
-  // Admin home tiles
-  // ============================================================================
-
   @GetMapping("/admin-home/tiles")
   ResponseEntity<List<Records.AdminHomeTileResponse>> getTiles() {
     List<Records.AdminHomeTileResponse> tiles = adminHomeService.getTiles();
     log.info("Returning {} admin home tiles", tiles.size());
     return ResponseEntity.ok(tiles);
   }
-
-  // ============================================================================
-  // Cache management
-  // ============================================================================
 
   /** Clears in-process admin caches (currently the admin home tile cover cache). */
   @PostMapping("/cache/clear")
@@ -96,10 +87,6 @@ class AdminController {
     adminHomeService.evictAll();
     return ResponseEntity.noContent().build();
   }
-
-  // ============================================================================
-  // Collections
-  // ============================================================================
 
   @PostMapping(value = "/collections/createCollection", consumes = "application/json")
   public ResponseEntity<CollectionRequests.UpdateResponse> createCollection(
@@ -180,13 +167,9 @@ class AdminController {
     return ResponseEntity.ok(response);
   }
 
-  // ============================================================================
-  // Content — images, text, gifs, jobs
-  // ============================================================================
-
   /** Upload images to an existing collection (parallel pipeline). */
   @PostMapping(
-      value = "/content/images/{collectionId}",
+      value = "/content/images/{collectionId:\\d+}",
       consumes = {MediaType.MULTIPART_FORM_DATA_VALUE})
   public ResponseEntity<ImageUploadResult> createImages(
       @PathVariable Long collectionId,
@@ -385,37 +368,7 @@ class AdminController {
     return ResponseEntity.status(HttpStatus.CREATED).body(response);
   }
 
-  /** Background disk-import job. Returns 202 with jobId for polling. */
-  @PostMapping("/content/images/{collectionId}/from-disk")
-  public ResponseEntity<Map<String, Object>> createImagesFromDisk(
-      @PathVariable Long collectionId, @RequestBody @Valid DiskUploadRequest request) {
-    var jobStatus = imageUploadPipelineService.processFilesFromDisk(collectionId, request);
-    return ResponseEntity.status(HttpStatus.ACCEPTED)
-        .body(
-            Map.of(
-                "jobId", jobStatus.jobId().toString(),
-                "totalFiles", jobStatus.totalFiles(),
-                "message", "Processing started"));
-  }
-
-  /**
-   * Tag-first ingest: background disk-import that auto-derives a date-based BLOG collection per
-   * capture day (no collectionId supplied). Returns 202 with jobId for polling via the same jobs
-   * endpoint as {@code /from-disk}.
-   */
-  @PostMapping("/content/images/ingest")
-  public ResponseEntity<Map<String, Object>> ingestImages(
-      @RequestBody @Valid DiskUploadRequest request) {
-    var jobStatus = imageUploadPipelineService.ingestFilesGroupedByDay(request);
-    return ResponseEntity.status(HttpStatus.ACCEPTED)
-        .body(
-            Map.of(
-                "jobId", jobStatus.jobId().toString(),
-                "totalFiles", jobStatus.totalFiles(),
-                "message", "Processing started"));
-  }
-
-  /** Poll a disk-import job by id. */
+  /** Poll a disk-import job by id. The jobs are started by {@link DiskImportControllerDev}. */
   @GetMapping("/content/images/jobs/{jobId}")
   public ResponseEntity<JobTrackingService.JobStatusResponse> getJobStatus(
       @PathVariable UUID jobId) {
@@ -424,10 +377,6 @@ class AdminController {
         .map(ResponseEntity::ok)
         .orElse(ResponseEntity.notFound().build());
   }
-
-  // ============================================================================
-  // Metadata edits — cameras, tags, people, locations
-  // ============================================================================
 
   /** Create a new camera with optional film metadata. */
   @PostMapping("/metadata/cameras")
@@ -489,10 +438,6 @@ class AdminController {
     log.info("Deleted location: {}", id);
     return ResponseEntity.ok(Map.of("success", true));
   }
-
-  // ============================================================================
-  // Helpers
-  // ============================================================================
 
   /**
    * Parse rawFilePaths entries into a map of rendered filename to RAW file path. Each entry is
