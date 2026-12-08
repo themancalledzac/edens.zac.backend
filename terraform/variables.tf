@@ -87,6 +87,12 @@ variable "backend_port_8080_public" {
   default     = true
 }
 
+variable "api_https_ports_open" {
+  description = "Open ports 80 and 443 to the internet for Caddy. Defaults to false, so a plain apply opens nothing (ai_docs/ai_api_https_cutover.md)."
+  type        = bool
+  default     = false
+}
+
 variable "create_elastic_ip" {
   description = <<-EOT
     Allocate an Elastic IP and attach it to the instance. Defaults to false. Turning it on

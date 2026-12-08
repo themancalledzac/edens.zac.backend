@@ -98,7 +98,7 @@ Push to any branch
 6. `docker compose build` (old container still serves traffic)
 7. `docker compose up -d --no-build --force-recreate backend` (container swap; DB is separate, unaffected)
 8. Wait up to 60s for `/actuator/health`, stopping early if the container crashes
-9. Healthy: drop `:previous`, (re)start Caddy if `.env` sets `API_DOMAIN`, and prune dangling images. Unhealthy: tag the new build `:failed`, put `:previous` back as `:latest`, restart it, and exit 1
+9. Healthy: drop `:previous`, pull and restart Caddy if `.env` sets `API_DOMAIN` (exit 1 unless HTTPS health answers through it), and prune dangling images. Unhealthy: tag the new build `:failed`, put `:previous` back as `:latest`, restart it, and exit 1
 
 **Key design decisions:**
 - Build happens before the swap, so downtime is the container restart only
@@ -133,7 +133,7 @@ Push to any branch
 
 **Profile usage:**
 - Without `API_DOMAIN`: only `backend` runs (the DB runs from `~/portfolio-db/`). This is production today.
-- With `API_DOMAIN` in `.env`: `deploy.sh` also runs `docker compose --profile https up -d --no-deps --force-recreate caddy`.
+- With `API_DOMAIN` in `.env`: `deploy.sh` also runs `docker compose --profile https up -d --no-deps --force-recreate --pull always caddy` and fails unless `https://<API_DOMAIN>/actuator/health` answers through it.
 
 **Volumes:**
 - `caddy_data` — TLS certificates from Let's Encrypt
@@ -141,11 +141,9 @@ Push to any branch
 
 ### Caddyfile
 
-```
-{$API_DOMAIN} {
-	reverse_proxy backend:8080
-}
-```
+`Caddyfile` at the repo root serves `API_DOMAIN` on 443 and proxies to `backend:8080`, with an
+access log that drops `X-Internal-Secret`. Port 80 answers every request with `426` and never
+redirects, so an `http://` `API_URL` fails loudly; the ACME HTTP-01 challenge still works.
 
 Set `API_DOMAIN=api.yourdomain.com` in `.env`, with DNS already pointing at the instance, to get
 automatic HTTPS via Let's Encrypt. Caddy passes the frontend's `X-Real-IP` through unchanged, so
@@ -215,8 +213,8 @@ bash setup-ec2.sh
 | Port | Protocol | Source | Purpose |
 |------|----------|-------|---------|
 | 22 | TCP | Your IP | SSH access |
-| 80 | TCP | 0.0.0.0/0 | HTTP: Caddy's certificate challenge and redirect to HTTPS. In Terraform, not yet applied. |
-| 443 | TCP | 0.0.0.0/0 | HTTPS (Caddy with Let's Encrypt). In Terraform, not yet applied. |
+| 80 | TCP | 0.0.0.0/0 | HTTP: Caddy's certificate challenge; everything else gets `426`. Only with `api_https_ports_open = true`; not yet applied. |
+| 443 | TCP | 0.0.0.0/0 | HTTPS (Caddy with Let's Encrypt). Only with `api_https_ports_open = true`; not yet applied. |
 | 8080 | TCP | 0.0.0.0/0 | Plain HTTP. Amplify (outside the VPC) calls it via the public IP today. Closed by `backend_port_8080_public = false` after the HTTPS cutover. |
 
 **IMPORTANT:** Do NOT expose port 5432. Use SSH tunnel for local dev database access:
@@ -309,6 +307,7 @@ If the EC2 instance dies completely:
 |----------|---------|---------|
 | `API_DOMAIN` | (unset) | API hostname for Caddy HTTPS (e.g. `api.example.com`). Unset means no Caddy. |
 | `CADDY_MEMORY_LIMIT` | `64M` | Caddy container memory limit |
+| `CADDY_GOMEMLIMIT` | `48MiB` | Go soft memory limit for Caddy; raise with `CADDY_MEMORY_LIMIT` |
 | `BACKEND_BIND_ADDR` | `0.0.0.0` | Host interface for port 8080. Set `127.0.0.1` after the HTTPS cutover. |
 
 ### Amplify Environment Variables

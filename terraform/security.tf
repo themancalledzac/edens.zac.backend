@@ -3,8 +3,9 @@
 # =============================================================================
 # Existing security group controlling access to the EC2 instance.
 # Port 5432 is intentionally NOT exposed -- PostgreSQL runs inside Docker
-# and is only accessible from within the instance. Ports 80 and 443 serve Caddy;
-# 8080 stays open until the HTTPS cutover (ai_docs/ai_api_https_cutover.md).
+# and is only accessible from within the instance. Ports 80 and 443 (Caddy) open
+# only with api_https_ports_open; 8080 stays open until the HTTPS cutover
+# (ai_docs/ai_api_https_cutover.md).
 #
 # The SG name is hardcoded as "launch-wizard-1" because AWS does not allow
 # renaming security groups after creation.
@@ -50,6 +51,7 @@ moved {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "https" {
+  count             = var.api_https_ports_open ? 1 : 0
   security_group_id = aws_security_group.portfolio.id
   description       = "HTTPS -- Caddy in front of the backend"
   ip_protocol       = "tcp"
@@ -59,6 +61,7 @@ resource "aws_vpc_security_group_ingress_rule" "https" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "http" {
+  count             = var.api_https_ports_open ? 1 : 0
   security_group_id = aws_security_group.portfolio.id
   description       = "HTTP -- Caddy ACME challenge and redirect to HTTPS"
   ip_protocol       = "tcp"

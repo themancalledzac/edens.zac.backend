@@ -389,8 +389,8 @@ ls -la ~/portfolio-backend/repo/.env
 **Ports to expose** (`terraform/security.tf`):
 - `22` - SSH access
 - `8080` - Application HTTP. Amplify calls it directly today, unencrypted.
-- `80` - HTTP for Caddy's certificate challenge and redirect. In Terraform, not yet applied.
-- `443` - HTTPS through Caddy. In Terraform, not yet applied.
+- `80` - HTTP for Caddy's certificate challenge; everything else gets `426`. Behind `api_https_ports_open`, not yet applied.
+- `443` - HTTPS through Caddy. Behind `api_https_ports_open`, not yet applied.
 - ~~`5432`~~ - **Do NOT expose** — Use SSH tunnel instead
 
 Caddy is not running in production yet. The cutover that starts it, moves Amplify to HTTPS and

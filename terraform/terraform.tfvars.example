@@ -42,6 +42,9 @@ s3_bucket_name = "your-domain.portfolio"
 # After setting this and applying, point the frontend BFF at the api_read_base_url output.
 # api_origin_domain = "api.zacedens.com"
 
+# Open ports 80 and 443 for Caddy. Default false. Step 3 of ai_docs/ai_api_https_cutover.md.
+# api_https_ports_open = true
+
 # Keep port 8080 (plain HTTP) open to the internet. Default true. Set false after the HTTPS
 # cutover in ai_docs/ai_api_https_cutover.md.
 # backend_port_8080_public = false
