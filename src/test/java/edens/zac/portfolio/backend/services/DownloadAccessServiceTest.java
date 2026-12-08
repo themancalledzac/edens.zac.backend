@@ -134,10 +134,67 @@ class DownloadAccessServiceTest {
   }
 
   @Test
-  void anonymous_blankPassword_isNotAPasswordGate() {
+  void anonymous_whitespacePassword_withoutCookie_isRefused() {
     imageIn(10L, collection(2L, "blank", " "));
 
     assertThat(service.canDownloadImage(10L, request)).isFalse();
+  }
+
+  @Test
+  void whitespacePassword_cookieHolder_isAllowed() {
+    imageIn(10L, collection(2L, "blank", "    "));
+    request.setCookies(new Cookie("gallery_access_blank", "tok"));
+    when(clientGalleryAuthService.validateAccessToken("blank", "tok")).thenReturn(true);
+
+    assertThat(service.canDownloadImage(10L, request)).isTrue();
+  }
+
+  @Test
+  void hiddenMembership_grantsNothing() {
+    signIn(MEMBER);
+    when(collectionRepository.findContentByContentIdsIn(List.of(10L)))
+        .thenReturn(
+            List.of(
+                CollectionContentEntity.builder()
+                    .collectionId(2L)
+                    .contentId(10L)
+                    .visible(false)
+                    .build()));
+
+    assertThat(service.canDownloadImage(10L, request)).isFalse();
+
+    verify(collectionAccessService, never()).isClient(any(), any());
+  }
+
+  @Test
+  void collection_admin_isAllowed() {
+    signIn(new AuthPrincipal(1L, "admin@example.com", true, true));
+
+    assertThat(service.canDownloadCollection(collection(2L, "open", null), request)).isTrue();
+  }
+
+  @Test
+  void collection_clientGrant_isAllowed() {
+    signIn(MEMBER);
+    when(collectionAccessService.isClient(MEMBER, 2L)).thenReturn(true);
+
+    assertThat(service.canDownloadCollection(collection(2L, "open", null), request)).isTrue();
+  }
+
+  @Test
+  void collection_cookieForItsPassword_isAllowed() {
+    request.setCookies(new Cookie("gallery_access_smith-wedding", "tok"));
+    when(clientGalleryAuthService.validateAccessToken("smith-wedding", "tok")).thenReturn(true);
+
+    assertThat(service.canDownloadCollection(collection(1L, "smith-wedding", "sunshine"), request))
+        .isTrue();
+  }
+
+  @Test
+  void collection_anonymous_isRefused_withOrWithoutAPassword() {
+    assertThat(service.canDownloadCollection(collection(2L, "open", null), request)).isFalse();
+    assertThat(service.canDownloadCollection(collection(1L, "smith-wedding", "sunshine"), request))
+        .isFalse();
   }
 
   @Test

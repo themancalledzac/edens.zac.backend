@@ -15,7 +15,7 @@ import java.util.List;
  * immutability and conciseness.
  */
 public final class CollectionRequests {
-  private CollectionRequests() {} // Prevent instantiation
+  private CollectionRequests() {}
 
   /**
    * Request for creating a new ContentCollection. Title is required; all other fields are optional
@@ -215,10 +215,6 @@ public final class CollectionRequests {
     }
   }
 
-  // ===========================================================================================
-  // NESTED UPDATE HELPERS - prev/new/remove pattern
-  // ===========================================================================================
-
   /**
    * Location update wrapper using prev/new/remove pattern. All fields are optional to support
    * partial updates.
@@ -288,6 +284,7 @@ public final class CollectionRequests {
    *   <li>password present + emails non-empty: set password and send one email per recipient
    *   <li>password present + emails null/empty: set password only
    *   <li>password null: clear password and recipient list
+   *   <li>password blank or whitespace only: refused with {@code 400}
    * </ul>
    *
    * <p>When {@code propagateToChildren} is {@code true}, the same password is also written to every
@@ -295,7 +292,8 @@ public final class CollectionRequests {
    * callers do not accidentally cascade. The frontend opts in explicitly after a confirm dialog.
    */
   public record GalleryAccessRequest(
-      @Size(min = 4, max = 100, message = "Password must be between 4 and 100 characters") String password,
+      @Size(min = 4, max = 100, message = "Password must be between 4 and 100 characters") @Pattern(regexp = "(?s).*\\S.*", message = "Password must not be blank")
+          String password,
       List<@Email @NotBlank String> emails,
       Boolean propagateToChildren) {}
 

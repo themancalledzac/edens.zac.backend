@@ -60,7 +60,6 @@ class ContentControllerProdTest {
   @Test
   @DisplayName("GET /content/lenses should return all lenses ordered alphabetically")
   void getAllLenses_shouldReturnAllLenses() throws Exception {
-    // Arrange
     List<Records.Lens> lenses =
         List.of(
             new Records.Lens(1L, "Canon EF 50mm f/1.4"),
@@ -69,7 +68,6 @@ class ContentControllerProdTest {
 
     when(metadataService.getAllLenses()).thenReturn(lenses);
 
-    // Act & Assert
     mockMvc
         .perform(get("/api/read/content/lenses").contentType(MediaType.APPLICATION_JSON))
         .andExpect(status().isOk())
@@ -82,10 +80,8 @@ class ContentControllerProdTest {
   @Test
   @DisplayName("GET /content/lenses should return empty list when no lenses exist")
   void getAllLenses_noLenses_shouldReturnEmptyList() throws Exception {
-    // Arrange
     when(metadataService.getAllLenses()).thenReturn(List.of());
 
-    // Act & Assert
     mockMvc
         .perform(get("/api/read/content/lenses").contentType(MediaType.APPLICATION_JSON))
         .andExpect(status().isOk())
@@ -95,7 +91,6 @@ class ContentControllerProdTest {
   @Test
   @DisplayName("GET /content/locations should return locations with counts")
   void getLocationsWithCounts_shouldReturnLocationsWithCounts() throws Exception {
-    // Arrange
     List<Records.LocationWithCounts> locations =
         List.of(
             new Records.LocationWithCounts(1L, "Seattle", "seattle", 3, 15),
@@ -103,7 +98,6 @@ class ContentControllerProdTest {
 
     when(metadataService.getLocationsWithCounts()).thenReturn(locations);
 
-    // Act & Assert
     mockMvc
         .perform(get("/api/read/content/locations").contentType(MediaType.APPLICATION_JSON))
         .andExpect(status().isOk())
@@ -118,10 +112,8 @@ class ContentControllerProdTest {
   @Test
   @DisplayName("GET /content/locations should return empty list when no locations exist")
   void getLocationsWithCounts_noLocations_shouldReturnEmptyList() throws Exception {
-    // Arrange
     when(metadataService.getLocationsWithCounts()).thenReturn(List.of());
 
-    // Act & Assert
     mockMvc
         .perform(get("/api/read/content/locations").contentType(MediaType.APPLICATION_JSON))
         .andExpect(status().isOk())
@@ -131,7 +123,6 @@ class ContentControllerProdTest {
   @Test
   @DisplayName("GET /content/tags should return all tags")
   void getAllTags_shouldReturnAllTags() throws Exception {
-    // Arrange
     List<Records.Tag> tags =
         List.of(
             new Records.Tag(1L, "landscape", "landscape"),
@@ -139,7 +130,6 @@ class ContentControllerProdTest {
 
     when(metadataService.getAllTags()).thenReturn(tags);
 
-    // Act & Assert
     mockMvc
         .perform(get("/api/read/content/tags").contentType(MediaType.APPLICATION_JSON))
         .andExpect(status().isOk())
@@ -151,7 +141,6 @@ class ContentControllerProdTest {
   @DisplayName(
       "GET /content/cameras should return all cameras including film cameras with metadata")
   void getAllCameras_shouldReturnAllCameras() throws Exception {
-    // Arrange
     List<Records.Camera> cameras =
         List.of(
             new Records.Camera(1L, "Canon EOS R5", false, null),
@@ -160,7 +149,6 @@ class ContentControllerProdTest {
 
     when(metadataService.getAllCameras()).thenReturn(cameras);
 
-    // Act & Assert
     mockMvc
         .perform(get("/api/read/content/cameras").contentType(MediaType.APPLICATION_JSON))
         .andExpect(status().isOk())
@@ -176,7 +164,6 @@ class ContentControllerProdTest {
   @Test
   @DisplayName("GET /content/people should return all people")
   void getAllPeople_shouldReturnAllPeople() throws Exception {
-    // Arrange
     List<Records.Person> people =
         List.of(
             new Records.Person(1L, "Alice"),
@@ -185,7 +172,6 @@ class ContentControllerProdTest {
 
     when(metadataService.getAllPeople()).thenReturn(people);
 
-    // Act & Assert
     mockMvc
         .perform(get("/api/read/content/people").contentType(MediaType.APPLICATION_JSON))
         .andExpect(status().isOk())
@@ -193,8 +179,6 @@ class ContentControllerProdTest {
         .andExpect(jsonPath("$[0].id", is(1)))
         .andExpect(jsonPath("$[0].name", is("Alice")))
         .andExpect(jsonPath("$[2].name", is("Charlie")))
-        // Secret hygiene: since the V35 merge a person tag shares the `users` row with an account,
-        // so a person DTO must expose only {id, name} — never the account columns.
         .andExpect(jsonPath("$[0].email").doesNotExist())
         .andExpect(jsonPath("$[0].passwordHash").doesNotExist())
         .andExpect(jsonPath("$[0].webauthnUserHandle").doesNotExist())
@@ -206,10 +190,8 @@ class ContentControllerProdTest {
   @Test
   @DisplayName("GET /content/people should return empty list when no people exist")
   void getAllPeople_noResults_shouldReturnEmptyList() throws Exception {
-    // Arrange
     when(metadataService.getAllPeople()).thenReturn(List.of());
 
-    // Act & Assert
     mockMvc
         .perform(get("/api/read/content/people").contentType(MediaType.APPLICATION_JSON))
         .andExpect(status().isOk())
@@ -229,7 +211,6 @@ class ContentControllerProdTest {
           null,
           null,
           "https://example.com/img.jpg",
-          null,
           0,
           true,
           null,
@@ -463,7 +444,6 @@ class ContentControllerProdTest {
     @Test
     @DisplayName("Should return film types and film formats")
     void getFilmMetadata_shouldReturnFilmTypesAndFormats() throws Exception {
-      // Arrange
       List<ContentFilmTypeModel> filmTypes =
           List.of(
               new ContentFilmTypeModel(1L, "KODAK_PORTRA_400", "Kodak Portra 400", 400, List.of()),
@@ -471,7 +451,6 @@ class ContentControllerProdTest {
 
       when(metadataService.getAllFilmTypes()).thenReturn(filmTypes);
 
-      // Act & Assert
       mockMvc
           .perform(get("/api/read/content/film-metadata").contentType(MediaType.APPLICATION_JSON))
           .andExpect(status().isOk())
@@ -490,10 +469,8 @@ class ContentControllerProdTest {
     @Test
     @DisplayName("Should return empty film types list with formats when no film types exist")
     void getFilmMetadata_emptyFilmTypes_shouldReturnEmptyListWithFormats() throws Exception {
-      // Arrange
       when(metadataService.getAllFilmTypes()).thenReturn(List.of());
 
-      // Act & Assert
       mockMvc
           .perform(get("/api/read/content/film-metadata").contentType(MediaType.APPLICATION_JSON))
           .andExpect(status().isOk())

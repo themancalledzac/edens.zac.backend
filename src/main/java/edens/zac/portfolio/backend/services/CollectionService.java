@@ -486,9 +486,9 @@ public class CollectionService {
    */
   private void propagateGalleryPasswordOnLink(
       CollectionEntity parentEntity, CollectionEntity childEntity) {
-    if (parentEntity.getGalleryPassword() == null
+    if (!parentEntity.isPasswordProtected()
         || !childEntity.isClient()
-        || childEntity.getGalleryPassword() != null) {
+        || childEntity.isPasswordProtected()) {
       return;
     }
     collectionRepository.updateGalleryPassword(
@@ -1628,7 +1628,7 @@ public class CollectionService {
     if (child.getVisibility() == CollectionVisibility.HIDDEN) {
       return true;
     }
-    if (!parentIsProtected && child.getGalleryPassword() != null) {
+    if (!parentIsProtected && child.isPasswordProtected()) {
       return true;
     }
     return !child.isClient() && !child.getVisibility().appearsInLists();

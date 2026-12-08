@@ -97,4 +97,18 @@ public class CollectionEntity {
     }
     return (int) Math.ceil((double) totalContent / contentPerPage);
   }
+
+  /** True when this collection has a gallery password. */
+  public boolean isPasswordProtected() {
+    return isPasswordSet(galleryPassword);
+  }
+
+  /**
+   * The one test for "this gallery password is set", used by every read, cookie and download gate.
+   * Blank passwords are refused at input, so any non-empty stored value counts, whitespace
+   * included.
+   */
+  public static boolean isPasswordSet(String galleryPassword) {
+    return galleryPassword != null && !galleryPassword.isEmpty();
+  }
 }

@@ -25,7 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>An image downloads when the caller is an admin, holds CLIENT or higher on a collection that
  * contains it, or holds a valid gallery cookie for every password-protected collection that
  * contains it, with at least one such collection. Everything else is refused, including an image in
- * no collection and an anonymous caller on a LISTED collection.
+ * no collection and an anonymous caller on a LISTED collection. A membership marked {@code visible
+ * = false} counts as no membership.
  */
 @Service
 @RequiredArgsConstructor
@@ -34,6 +35,23 @@ public class DownloadAccessService {
   private final CollectionRepository collectionRepository;
   private final CollectionAccessService collectionAccessService;
   private final ClientGalleryAuthService clientGalleryAuthService;
+
+  /**
+   * True when the current caller has a download right on the collection itself: admin, CLIENT or
+   * higher on it, or a valid cookie for its password. The ZIP route asks this before it says
+   * anything about the collection's images, so a caller without a right learns nothing from it.
+   */
+  @Transactional(readOnly = true)
+  public boolean canDownloadCollection(CollectionEntity collection, HttpServletRequest request) {
+    AuthPrincipal principal = CurrentUser.principal();
+    if (AuthPrincipal.isRealUser(principal) && principal.isAdmin()) {
+      return true;
+    }
+    if (hasClientGrant(principal, collection.getId())) {
+      return true;
+    }
+    return collection.isPasswordProtected() && hasValidCookie(request, collection);
+  }
 
   /** True when the current caller may download this image. */
   @Transactional(readOnly = true)
@@ -53,7 +71,7 @@ public class DownloadAccessService {
     }
     Map<Long, Set<Long>> collectionIdsByImage =
         collectionRepository.findContentByContentIdsIn(List.copyOf(imageIds)).stream()
-            .filter(row -> row.getCollectionId() != null)
+            .filter(row -> row.getCollectionId() != null && Boolean.TRUE.equals(row.getVisible()))
             .collect(
                 Collectors.groupingBy(
                     CollectionContentEntity::getContentId,
@@ -82,7 +100,7 @@ public class DownloadAccessService {
         continue;
       }
       List<CollectionEntity> protectedParents =
-          parents.stream().filter(DownloadAccessService::isPasswordProtected).toList();
+          parents.stream().filter(CollectionEntity::isPasswordProtected).toList();
       boolean viaCookie =
           !protectedParents.isEmpty()
               && protectedParents.stream()
@@ -95,10 +113,6 @@ public class DownloadAccessService {
       }
     }
     return true;
-  }
-
-  private static boolean isPasswordProtected(CollectionEntity collection) {
-    return collection.getGalleryPassword() != null && !collection.getGalleryPassword().isBlank();
   }
 
   private boolean hasClientGrant(AuthPrincipal principal, Long collectionId) {

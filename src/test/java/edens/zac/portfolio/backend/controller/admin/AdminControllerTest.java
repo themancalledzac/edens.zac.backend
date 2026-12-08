@@ -95,7 +95,6 @@ class AdminControllerTest {
             null,
             null,
             null,
-            null,
             List.of());
 
     testImages = List.of(testImage);

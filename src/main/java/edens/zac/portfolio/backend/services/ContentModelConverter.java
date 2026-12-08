@@ -47,10 +47,6 @@ class ContentModelConverter {
   private final PersonRepository personRepository;
   private final LocationRepository locationRepository;
 
-  // =============================================================================
-  // PUBLIC CONVERSION ENTRY POINTS
-  // =============================================================================
-
   /**
    * Convert a ContentEntity to its corresponding ContentModel based on type. This version does not
    * have collection-specific metadata (orderIndex, caption, visible).
@@ -152,13 +148,9 @@ class ContentModelConverter {
       case IMAGE -> convertImageToModel((ContentImageEntity) content, orderIndex, visible);
       case TEXT -> convertTextToModel((ContentTextEntity) content, orderIndex, visible);
       case GIF -> convertGifToModel((ContentGifEntity) content, orderIndex, visible);
-      case COLLECTION -> null; // handled above
+      case COLLECTION -> null;
     };
   }
-
-  // =============================================================================
-  // STATIC ENTITY-TO-RECORD CONVERTERS
-  // =============================================================================
 
   /** Convert a ContentCameraEntity to a Records.Camera model. */
   public static Records.Camera cameraEntityToCameraModel(ContentCameraEntity entity) {
@@ -174,10 +166,6 @@ class ContentModelConverter {
     return new Records.Lens(entity.getId(), entity.getLensName());
   }
 
-  // =============================================================================
-  // SINGLE-ENTITY CONVERSION (public entry points)
-  // =============================================================================
-
   /**
    * Convert a single ContentImageEntity to a ContentModels.Image. Convenience method for callers
    * that don't have collection context (orderIndex/visible are null).
@@ -188,10 +176,6 @@ class ContentModelConverter {
   public ContentModels.Image convertImageEntityToModel(ContentImageEntity entity) {
     return convertImageToModel(entity, null, null);
   }
-
-  // =============================================================================
-  // BATCH CONVERSION
-  // =============================================================================
 
   /**
    * Batch-convert a list of ContentImageEntity to models using pre-fetched related data. Eliminates
@@ -309,10 +293,6 @@ class ContentModelConverter {
     return buildImageRecord(entity, orderIndex, visible, locations, tags, people);
   }
 
-  // =============================================================================
-  // TAG AND PEOPLE MODEL CONVERSION HELPERS
-  // =============================================================================
-
   /**
    * Convert a set of TagEntity to a sorted list of Records.Tag. Returns empty list if tags is null
    * or empty.
@@ -346,10 +326,6 @@ class ContentModelConverter {
         .sorted((a, b) -> a.name().compareToIgnoreCase(b.name()))
         .collect(Collectors.toList());
   }
-
-  // =============================================================================
-  // PRIVATE CONVERSION METHODS
-  // =============================================================================
 
   /**
    * Convert a ContentImageEntity to a ContentModels.Image record. Loads tags, people, and location
@@ -399,7 +375,6 @@ class ContentModelConverter {
         entity.getCaption(),
         entity.getAlt(),
         entity.getImageUrlWeb(),
-        entity.getImageUrlRaw(),
         orderIndex,
         visible,
         entity.getCreatedAt(),
@@ -642,7 +617,7 @@ class ContentModelConverter {
         referencedCollection.getSlug(),
         referencedCollection.isClient(),
         referencedCollection.isBlog(),
-        referencedCollection.getGalleryPassword() != null,
+        referencedCollection.isPasswordProtected(),
         coverImage,
         referencedCollection.getCollectionDate(),
         referencedCollection.getCollectionEndDate(),
@@ -651,10 +626,6 @@ class ContentModelConverter {
         List.of(),
         referencedCollection.getVisibility());
   }
-
-  // =============================================================================
-  // PRIVATE HELPERS
-  // =============================================================================
 
   /** Convert a list of LocationEntity to a sorted list of Records.Location. */
   private List<Records.Location> resolveLocations(List<LocationEntity> locationEntities) {

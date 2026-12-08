@@ -2,6 +2,9 @@ package edens.zac.portfolio.backend.services;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import edens.zac.portfolio.backend.config.ResourceNotFoundException;
@@ -166,34 +169,61 @@ class ContentServiceDownloadTest {
   }
 
   @Nested
-  class ResolveCollectionDownloadEntries {
+  class FindImagesForCollection {
 
-    private void stubCollectionImages(Long collectionId, List<ContentImageEntity> images) {
-      List<CollectionContentEntity> joinEntries =
-          images.stream()
-              .map(
-                  img ->
-                      CollectionContentEntity.builder()
-                          .collectionId(collectionId)
-                          .contentId(img.getId())
-                          .build())
-              .toList();
-      when(collectionRepository.findContentByCollectionIdOrderByOrderIndex(collectionId))
-          .thenReturn(joinEntries);
-      if (!images.isEmpty()) {
-        when(contentRepository.findImagesByIds(
-                images.stream().map(ContentImageEntity::getId).toList()))
-            .thenReturn(images);
-      }
+    private CollectionContentEntity row(Long contentId, boolean visible) {
+      return CollectionContentEntity.builder()
+          .collectionId(1L)
+          .contentId(contentId)
+          .visible(visible)
+          .build();
     }
 
     @Test
-    void web_returnsAllWebpEntries() {
-      stubCollectionImages(
-          1L,
-          List.of(image(10L, "first.jpg", "first.webp"), image(11L, "second.jpg", "second.webp")));
+    void returnsImagesInCollectionOrder() {
+      when(collectionRepository.findContentByCollectionIdOrderByOrderIndex(1L))
+          .thenReturn(List.of(row(3L, true), row(1L, true)));
+      when(contentRepository.findImagesByIds(List.of(3L, 1L)))
+          .thenReturn(
+              List.of(image(1L, "first.jpg", "first.webp"), image(3L, "third.jpg", "third.webp")));
 
-      List<DownloadResolution> entries = service.resolveCollectionDownloadEntries(1L, "web", null);
+      assertThat(service.findImagesForCollection(1L))
+          .extracting(ContentImageEntity::getId)
+          .containsExactly(3L, 1L);
+    }
+
+    @Test
+    void leavesOutHiddenMemberships() {
+      when(collectionRepository.findContentByCollectionIdOrderByOrderIndex(1L))
+          .thenReturn(List.of(row(1L, true), row(2L, false)));
+      when(contentRepository.findImagesByIds(List.of(1L)))
+          .thenReturn(List.of(image(1L, "first.jpg", "first.webp")));
+
+      assertThat(service.findImagesForCollection(1L))
+          .extracting(ContentImageEntity::getId)
+          .containsExactly(1L);
+    }
+
+    @Test
+    void onlyHiddenMemberships_returnsEmptyWithoutLoadingImages() {
+      when(collectionRepository.findContentByCollectionIdOrderByOrderIndex(1L))
+          .thenReturn(List.of(row(2L, false)));
+
+      assertThat(service.findImagesForCollection(1L)).isEmpty();
+      verify(contentRepository, never()).findImagesByIds(any());
+    }
+  }
+
+  @Nested
+  class ResolveCollectionDownloadEntries {
+
+    @Test
+    void web_returnsAllWebpEntries() {
+      List<DownloadResolution> entries =
+          service.resolveCollectionDownloadEntries(
+              List.of(
+                  image(10L, "first.jpg", "first.webp"), image(11L, "second.jpg", "second.webp")),
+              "web");
 
       assertThat(entries).hasSize(2);
       assertThat(entries).allMatch(e -> e.filename().endsWith(".webp"));
@@ -202,14 +232,12 @@ class ContentServiceDownloadTest {
 
     @Test
     void original_allHaveOriginals_returnsAllJpgEntries() {
-      stubCollectionImages(
-          1L,
-          List.of(
-              imageWithOriginal(10L, "first.jpg", "first.webp", "first.jpg"),
-              imageWithOriginal(11L, "second.jpg", "second.webp", "second.jpg")));
-
       List<DownloadResolution> entries =
-          service.resolveCollectionDownloadEntries(1L, "original", null);
+          service.resolveCollectionDownloadEntries(
+              List.of(
+                  imageWithOriginal(10L, "first.jpg", "first.webp", "first.jpg"),
+                  imageWithOriginal(11L, "second.jpg", "second.webp", "second.jpg")),
+              "original");
 
       assertThat(entries).hasSize(2);
       assertThat(entries).allMatch(e -> e.filename().endsWith(".jpg"));
@@ -222,14 +250,12 @@ class ContentServiceDownloadTest {
      */
     @Test
     void original_someMissingOriginal_fallsBackToWebPerImage() {
-      stubCollectionImages(
-          1L,
-          List.of(
-              imageWithOriginal(10L, "first.jpg", "first.webp", "first.jpg"),
-              image(11L, "second.jpg", "second.webp")));
-
       List<DownloadResolution> entries =
-          service.resolveCollectionDownloadEntries(1L, "original", null);
+          service.resolveCollectionDownloadEntries(
+              List.of(
+                  imageWithOriginal(10L, "first.jpg", "first.webp", "first.jpg"),
+                  image(11L, "second.jpg", "second.webp")),
+              "original");
 
       assertThat(entries).hasSize(2);
       assertThat(entries.get(0).filename()).endsWith(".jpg");
@@ -239,81 +265,27 @@ class ContentServiceDownloadTest {
     }
 
     @Test
-    void emptyCollection_returnsEmptyList() {
-      when(collectionRepository.findContentByCollectionIdOrderByOrderIndex(1L))
-          .thenReturn(List.of());
-
-      List<DownloadResolution> entries = service.resolveCollectionDownloadEntries(1L, "web", null);
-
-      assertThat(entries).isEmpty();
+    void noImages_returnsEmptyList() {
+      assertThat(service.resolveCollectionDownloadEntries(List.of(), "web")).isEmpty();
     }
 
     @Test
     void unsupportedFormat_throwsIllegalArgument() {
-      assertThatThrownBy(() -> service.resolveCollectionDownloadEntries(1L, "raw", null))
+      assertThatThrownBy(() -> service.resolveCollectionDownloadEntries(List.of(), "raw"))
           .isInstanceOf(IllegalArgumentException.class)
           .hasMessageContaining("Unsupported download format");
     }
 
-    /**
-     * The result is exactly ids 1 and 3 in collection {@code order_index} order, not in the order
-     * they were requested.
-     */
     @Test
-    void imageIdsSubset_returnsOnlyRequestedInCollectionOrder() {
-      stubCollectionImages(
-          1L,
-          List.of(
-              image(1L, "first.jpg", "first.webp"),
-              image(2L, "second.jpg", "second.webp"),
-              image(3L, "third.jpg", "third.webp")));
-
+    void keepsTheOrderGiven() {
       List<DownloadResolution> entries =
-          service.resolveCollectionDownloadEntries(1L, "web", List.of(1L, 3L));
+          service.resolveCollectionDownloadEntries(
+              List.of(image(3L, "third.jpg", "third.webp"), image(1L, "first.jpg", "first.webp")),
+              "web");
 
-      assertThat(entries).hasSize(2);
-      assertThat(entries.get(0).s3Key()).contains("first.webp");
-      assertThat(entries.get(1).s3Key()).contains("third.webp");
-    }
-
-    @Test
-    void imageIdsNull_returnsFullSet() {
-      stubCollectionImages(
-          1L,
-          List.of(image(1L, "first.jpg", "first.webp"), image(2L, "second.jpg", "second.webp")));
-
-      List<DownloadResolution> entries = service.resolveCollectionDownloadEntries(1L, "web", null);
-
-      assertThat(entries).hasSize(2);
-    }
-
-    @Test
-    void imageIdsEmpty_returnsFullSet() {
-      stubCollectionImages(
-          1L,
-          List.of(image(1L, "first.jpg", "first.webp"), image(2L, "second.jpg", "second.webp")));
-
-      List<DownloadResolution> entries =
-          service.resolveCollectionDownloadEntries(1L, "web", List.of());
-
-      assertThat(entries).hasSize(2);
-    }
-
-    /**
-     * Id 99 does not belong to this collection, so it is silently dropped rather than thrown on or
-     * leaked. This is the auth boundary: filtering only ever narrows the collection's own images.
-     */
-    @Test
-    void imageIdsNotInCollection_areDroppedNotLeaked() {
-      stubCollectionImages(
-          1L,
-          List.of(image(1L, "first.jpg", "first.webp"), image(2L, "second.jpg", "second.webp")));
-
-      List<DownloadResolution> entries =
-          service.resolveCollectionDownloadEntries(1L, "web", List.of(1L, 99L));
-
-      assertThat(entries).hasSize(1);
-      assertThat(entries.get(0).s3Key()).contains("first.webp");
+      assertThat(entries).extracting(DownloadResolution::s3Key).hasSize(2);
+      assertThat(entries.get(0).s3Key()).contains("third.webp");
+      assertThat(entries.get(1).s3Key()).contains("first.webp");
     }
   }
 }

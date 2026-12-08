@@ -43,37 +43,9 @@ class AdminHomeServiceTest {
       long id, String slug, String url, Integer width, Integer height) {
     ContentModels.Image cover =
         new ContentModels.Image(
-            null, // id
-            null, // contentType
-            null, // title
-            null, // description
-            null, // caption
-            null, // alt
-            url, // imageUrl
-            null, // imageUrlRaw
-            null, // orderIndex
-            null, // visible
-            null, // createdAt
-            null, // updatedAt
-            width, // imageWidth
-            height, // imageHeight
-            null, // iso
-            null, // author
-            null, // rating
-            null, // fStop
-            null, // lens
-            null, // blackAndWhite
-            null, // isFilm
-            null, // filmType
-            null, // filmFormat
-            null, // shutterSpeed
-            null, // camera
-            null, // focalLength
-            null, // locations
-            null, // captureDate
-            null, // tags
-            null, // people
-            null); // collections
+            null, null, null, null, null, null, url, null, null, null, null, width, height, null,
+            null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+            null, null);
     return CollectionModel.builder().id(id).slug(slug).coverImage(cover).build();
   }
 

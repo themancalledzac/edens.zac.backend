@@ -53,10 +53,6 @@ public class CollectionProcessingUtil {
   private final TagRepository tagRepository;
   private final PersonRepository personRepository;
 
-  // =============================================================================
-  // ENTITY-TO-MODEL CONVERSION
-  // =============================================================================
-
   /**
    * Convert a single CollectionEntity to a CollectionModel with basic information. Delegates to
    * batch conversion for consistency (same code path, just for a list of 1).
@@ -183,7 +179,7 @@ public class CollectionProcessingUtil {
       }
     }
 
-    model.setIsPasswordProtected(entity.getGalleryPassword() != null);
+    model.setIsPasswordProtected(entity.isPasswordProtected());
 
     model.setCreatedAt(entity.getCreatedAt());
     model.setUpdatedAt(entity.getUpdatedAt());
@@ -597,7 +593,7 @@ public class CollectionProcessingUtil {
     CollectionEntity collection = collectionsById.get(joinEntry.getCollectionId());
     return collection != null
         && collection.getVisibility() == CollectionVisibility.LISTED
-        && collection.getGalleryPassword() == null;
+        && !collection.isPasswordProtected();
   }
 
   /**
@@ -637,10 +633,6 @@ public class CollectionProcessingUtil {
         null);
   }
 
-  // =============================================================================
-  // DTO-TO-ENTITY CONVERSION
-  // =============================================================================
-
   /**
    * Create a CollectionEntity from a Create request. Required field: title. Optional fields:
    * isClient/isBlog, description, locationId/locationName, collectionDate -- use defaults when not
@@ -676,10 +668,6 @@ public class CollectionProcessingUtil {
     entity.setDisplayMode(DisplayMode.CHRONOLOGICAL);
     return applyPaginationDefaults(entity);
   }
-
-  // =============================================================================
-  // UPDATE HELPERS FOR SERVICE LAYER (split from updateContent)
-  // =============================================================================
 
   /**
    * Apply partial-field updates from updateDTO to the given entity: title (auto-regenerating the
@@ -799,7 +787,7 @@ public class CollectionProcessingUtil {
    */
   private void clearGalleryAccessOnClientDemotion(
       CollectionEntity entity, boolean wasClient, boolean isClient) {
-    if (!wasClient || isClient || entity.getId() == null || entity.getGalleryPassword() == null) {
+    if (!wasClient || isClient || entity.getId() == null || !entity.isPasswordProtected()) {
       return;
     }
     collectionRepository.saveGalleryAccess(entity.getId(), null, List.of());
@@ -843,10 +831,6 @@ public class CollectionProcessingUtil {
     }
   }
 
-  // =============================================================================
-  // SLUG GENERATION AND VALIDATION
-  // =============================================================================
-
   /**
    * Generate a slug from a title.
    *
@@ -879,7 +863,7 @@ public class CollectionProcessingUtil {
             .orElse(false);
 
     if (!exists) {
-      return slug; // Slug is unique
+      return slug;
     }
 
     int counter = 1;
@@ -887,7 +871,7 @@ public class CollectionProcessingUtil {
     do {
       newSlug = slug + "-" + counter++;
       exists = collectionRepository.findBySlug(newSlug).isPresent();
-    } while (exists && counter < 100); // Limit to prevent infinite loop
+    } while (exists && counter < 100);
 
     if (exists) {
       throw new IllegalStateException("Could not generate a unique slug after 100 attempts");
@@ -895,10 +879,6 @@ public class CollectionProcessingUtil {
 
     return newSlug;
   }
-
-  // =============================================================================
-  // LOCATION HELPERS
-  // =============================================================================
 
   /**
    * Resolve location IDs from explicit IDs and/or location names. Validates each ID exists and
@@ -934,10 +914,6 @@ public class CollectionProcessingUtil {
 
     return new ArrayList<>(resolvedIds);
   }
-
-  // =============================================================================
-  // PARENT COLLECTION HELPERS
-  // =============================================================================
 
   /**
    * Batch-load all images from the given child collection IDs. Used by the manage page for a

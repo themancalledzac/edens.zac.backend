@@ -76,9 +76,6 @@ class CollectionControllerProdTest {
     objectMapper = new ObjectMapper();
     objectMapper.findAndRegisterModules();
 
-    // @Value-injected fields are not populated by Mockito's @InjectMocks. Mirror the
-    // production default (Secure=true) so the existing cookie().secure(true) assertion
-    // covers the prod profile; a separate test below pins the dev-profile path.
     ReflectionTestUtils.setField(contentCollectionController, "galleryCookieSecure", true);
 
     mockMvc =
@@ -135,7 +132,6 @@ class CollectionControllerProdTest {
         null,
         null,
         "https://example.com/stub.jpg",
-        null,
         0,
         true,
         null,
@@ -176,11 +172,9 @@ class CollectionControllerProdTest {
   @Test
   @DisplayName("GET /collections should return paginated collections")
   void getAllCollections_shouldReturnPaginatedCollections() throws Exception {
-    // Arrange
     Page<CollectionModel> page = new PageImpl<>(testCollections, PageRequest.of(0, 10), 3);
     when(collectionService.getVisibleCollections(any(Pageable.class))).thenReturn(page);
 
-    // Act & Assert
     mockMvc
         .perform(
             get("/api/read/collections")
@@ -196,9 +190,6 @@ class CollectionControllerProdTest {
         .andExpect(jsonPath("$.totalPages", is(1)))
         .andExpect(jsonPath("$.number", is(0)))
         .andExpect(jsonPath("$.last", is(true)))
-        // Pin the wire shape: response uses our PagedResponse DTO, NOT Spring's PageImpl, which
-        // would also leak pageable/sort/numberOfElements/empty and which Spring's
-        // PageModule$WarningLoggingModifier warns about as unstable across versions.
         .andExpect(jsonPath("$.pageable").doesNotExist())
         .andExpect(jsonPath("$.sort").doesNotExist())
         .andExpect(jsonPath("$.numberOfElements").doesNotExist());
@@ -207,11 +198,9 @@ class CollectionControllerProdTest {
   @Test
   @DisplayName("GET /collections with negative page should normalize to page 0")
   void getAllCollections_withNegativePage_shouldNormalizeToZero() throws Exception {
-    // Arrange
     Page<CollectionModel> page = new PageImpl<>(testCollections, PageRequest.of(0, 10), 3);
     when(collectionService.getVisibleCollections(any(Pageable.class))).thenReturn(page);
 
-    // Act & Assert - Controller normalizes negative page to 0
     mockMvc
         .perform(
             get("/api/read/collections")
@@ -226,11 +215,9 @@ class CollectionControllerProdTest {
   @Test
   @DisplayName("GET /collections/{slug} should return collection with paginated content")
   void getCollectionBySlug_shouldReturnCollectionWithPaginatedContent() throws Exception {
-    // Arrange
     when(collectionService.getCollectionWithPagination(eq("test-blog"), anyInt(), anyInt()))
         .thenReturn(testCollection);
 
-    // Act & Assert
     mockMvc
         .perform(
             get("/api/read/collections/test-blog")
@@ -249,7 +236,6 @@ class CollectionControllerProdTest {
   @Test
   @DisplayName("GET /{slug} should serialize siblings in the response")
   void getCollectionBySlug_returnsSiblings() throws Exception {
-    // Arrange
     CollectionModel model =
         CollectionModel.builder()
             .id(1L)
@@ -272,7 +258,6 @@ class CollectionControllerProdTest {
     when(collectionService.getCollectionWithPagination(eq("dolomites"), anyInt(), anyInt()))
         .thenReturn(model);
 
-    // Act & Assert
     mockMvc
         .perform(get("/api/read/collections/dolomites"))
         .andExpect(status().isOk())
@@ -326,11 +311,9 @@ class CollectionControllerProdTest {
   @Test
   @DisplayName("GET /collections/{slug} with non-existent slug should return not found")
   void getCollectionBySlug_withNonExistentSlug_shouldReturnNotFound() throws Exception {
-    // Arrange
     when(collectionService.getCollectionWithPagination(eq("non-existent"), anyInt(), anyInt()))
         .thenThrow(new ResourceNotFoundException("Collection not found with slug: non-existent"));
 
-    // Act & Assert
     mockMvc
         .perform(
             get("/api/read/collections/non-existent")
@@ -344,11 +327,9 @@ class CollectionControllerProdTest {
   @Test
   @DisplayName("GET /collections/{slug} with negative page should normalize to page 0")
   void getCollectionBySlug_withNegativePage_shouldNormalizeToZero() throws Exception {
-    // Arrange
     when(collectionService.getCollectionWithPagination(eq("test-blog"), eq(0), eq(30)))
         .thenReturn(testCollection);
 
-    // Act & Assert - Controller normalizes negative page to 0
     mockMvc
         .perform(
             get("/api/read/collections/test-blog")
@@ -364,7 +345,6 @@ class CollectionControllerProdTest {
   @DisplayName(
       "POST /collections/{slug}/access with correct password should set HttpOnly access cookie")
   void validateClientGalleryAccess_withCorrectPassword_shouldSetCookie() throws Exception {
-    // Arrange
     PasswordRequest passwordRequest = new PasswordRequest("correct-password");
 
     when(accessLimiter.allow(anyString(), eq("test-client-gallery"))).thenReturn(true);
@@ -383,7 +363,6 @@ class CollectionControllerProdTest {
                     .maxAge(Duration.ofHours(24))
                     .build()));
 
-    // Act & Assert
     mockMvc
         .perform(
             post("/api/read/collections/test-client-gallery/access")
@@ -391,16 +370,13 @@ class CollectionControllerProdTest {
                 .content(objectMapper.writeValueAsString(passwordRequest)))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.hasAccess", is(true)))
-        // The token must NOT be returned in the JSON body — it lives only in the cookie now.
         .andExpect(jsonPath("$.accessToken").doesNotExist())
-        // Cookie attributes
         .andExpect(cookie().exists("gallery_access_test-client-gallery"))
         .andExpect(cookie().value("gallery_access_test-client-gallery", "hmac-token|1234567890"))
         .andExpect(cookie().httpOnly("gallery_access_test-client-gallery", true))
         .andExpect(cookie().secure("gallery_access_test-client-gallery", true))
         .andExpect(cookie().path("gallery_access_test-client-gallery", "/"))
         .andExpect(cookie().maxAge("gallery_access_test-client-gallery", 24 * 60 * 60))
-        // SameSite is not exposed via cookie() matchers; check the raw header
         .andExpect(header().string("Set-Cookie", containsString("SameSite=Strict")));
   }
 
@@ -452,10 +428,6 @@ class CollectionControllerProdTest {
   @DisplayName(
       "POST /collections/{slug}/access in dev profile (cookie-secure=false) should omit Secure attr")
   void validateClientGalleryAccess_devProfile_shouldOmitSecureCookieAttribute() throws Exception {
-    // Localhost runs over plain http; browsers silently reject Secure cookies on
-    // insecure origins, which would lock the gate after a successful submit. The
-    // dev profile flips app.gallery-access.cookie-secure to false to keep the
-    // cookie storable. Production must keep Secure on (covered by the test above).
     ReflectionTestUtils.setField(contentCollectionController, "galleryCookieSecure", false);
 
     PasswordRequest passwordRequest = new PasswordRequest("correct-password");
@@ -494,7 +466,6 @@ class CollectionControllerProdTest {
       "POST /collections/{slug}/access with incorrect password should return access denied without cookie")
   void validateClientGalleryAccess_withIncorrectPassword_shouldReturnAccessDeniedNoCookie()
       throws Exception {
-    // Arrange
     PasswordRequest passwordRequest = new PasswordRequest("wrong-password");
 
     when(accessLimiter.allow(anyString(), eq("test-client-gallery"))).thenReturn(true);
@@ -502,7 +473,6 @@ class CollectionControllerProdTest {
             eq("test-client-gallery"), eq("wrong-password")))
         .thenReturn(false);
 
-    // Act & Assert
     mockMvc
         .perform(
             post("/api/read/collections/test-client-gallery/access")
@@ -516,10 +486,8 @@ class CollectionControllerProdTest {
   @Test
   @DisplayName("POST /collections/{slug}/access without password should return bad request")
   void validateClientGalleryAccess_withoutPassword_shouldReturnBadRequest() throws Exception {
-    // Arrange - send JSON with blank password to trigger @NotBlank validation
     String blankPasswordJson = "{\"password\": \"\"}";
 
-    // Act & Assert
     mockMvc
         .perform(
             post("/api/read/collections/test-client-gallery/access")
@@ -534,14 +502,12 @@ class CollectionControllerProdTest {
       "POST /collections/{slug}/access with non-existent collection should return not found")
   void validateClientGalleryAccess_withNonExistentCollection_shouldReturnNotFound()
       throws Exception {
-    // Arrange
     PasswordRequest passwordRequest = new PasswordRequest("any-password");
 
     when(accessLimiter.allow(anyString(), eq("non-existent"))).thenReturn(true);
     when(clientGalleryAuthService.validateClientGalleryAccess(eq("non-existent"), anyString()))
         .thenThrow(new ResourceNotFoundException("Collection not found with slug: non-existent"));
 
-    // Act & Assert
     mockMvc
         .perform(
             post("/api/read/collections/non-existent/access")
@@ -554,12 +520,10 @@ class CollectionControllerProdTest {
   @Test
   @DisplayName("POST /collections/{slug}/access exceeding rate limit should return 429")
   void validateClientGalleryAccess_rateLimited_shouldReturn429() throws Exception {
-    // Arrange
     PasswordRequest passwordRequest = new PasswordRequest("any-password");
 
     when(accessLimiter.allow(anyString(), eq("test-client-gallery"))).thenReturn(false);
 
-    // Act & Assert
     mockMvc
         .perform(
             post("/api/read/collections/test-client-gallery/access")
@@ -574,7 +538,6 @@ class CollectionControllerProdTest {
   @Test
   @DisplayName("GET /collections/location/{slug} should return collections and orphan images")
   void getLocationPage_shouldReturnCollectionsAndOrphanImages() throws Exception {
-    // Arrange
     Records.Location location = new Records.Location(1L, "Seattle", "seattle");
 
     CollectionModel collection =
@@ -594,7 +557,6 @@ class CollectionControllerProdTest {
             eq("seattle"), anyInt(), anyInt(), anyInt(), anyInt()))
         .thenReturn(response);
 
-    // Act & Assert
     mockMvc
         .perform(
             get("/api/read/collections/location/seattle").contentType(MediaType.APPLICATION_JSON))
@@ -611,7 +573,6 @@ class CollectionControllerProdTest {
   @Test
   @DisplayName("GET /collections/{slug}/meta should return metadata only")
   void getCollectionMeta_shouldReturnMetadataOnly() throws Exception {
-    // Arrange
     CollectionModel metaModel =
         CollectionModel.builder()
             .id(1L)
@@ -622,7 +583,6 @@ class CollectionControllerProdTest {
 
     when(collectionService.findMetaBySlug("test-blog")).thenReturn(metaModel);
 
-    // Act & Assert
     mockMvc
         .perform(
             get("/api/read/collections/test-blog/meta").contentType(MediaType.APPLICATION_JSON))
@@ -635,11 +595,9 @@ class CollectionControllerProdTest {
   @Test
   @DisplayName("GET /collections/{slug}/meta with non-existent slug should return 404")
   void getCollectionMeta_nonExistentSlug_shouldReturn404() throws Exception {
-    // Arrange
     when(collectionService.findMetaBySlug("non-existent"))
         .thenThrow(new ResourceNotFoundException("Collection not found with slug: non-existent"));
 
-    // Act & Assert
     mockMvc
         .perform(
             get("/api/read/collections/non-existent/meta").contentType(MediaType.APPLICATION_JSON))
@@ -650,7 +608,6 @@ class CollectionControllerProdTest {
   @Test
   @DisplayName("GET /collections/{slug} password protected without token should omit content")
   void getCollectionBySlug_passwordProtected_noToken_shouldOmitContent() throws Exception {
-    // Arrange
     CollectionModel protectedCollection = createPasswordProtectedCollection();
 
     when(collectionService.getCollectionWithPagination(eq("client-gallery"), anyInt(), anyInt()))
@@ -658,7 +615,6 @@ class CollectionControllerProdTest {
     when(collectionService.isGalleryAccessAuthorized(eq("client-gallery"), any()))
         .thenReturn(false);
 
-    // Act & Assert
     mockMvc
         .perform(
             get("/api/read/collections/client-gallery")
@@ -675,7 +631,6 @@ class CollectionControllerProdTest {
   @Test
   @DisplayName("GET /collections/{slug} password protected with invalid cookie should omit content")
   void getCollectionBySlug_passwordProtected_invalidCookie_shouldOmitContent() throws Exception {
-    // Arrange
     CollectionModel protectedCollection = createPasswordProtectedCollection();
 
     when(collectionService.getCollectionWithPagination(eq("client-gallery"), anyInt(), anyInt()))
@@ -683,7 +638,6 @@ class CollectionControllerProdTest {
     when(collectionService.isGalleryAccessAuthorized(eq("client-gallery"), any()))
         .thenReturn(false);
 
-    // Act & Assert
     mockMvc
         .perform(
             get("/api/read/collections/client-gallery")
@@ -702,7 +656,6 @@ class CollectionControllerProdTest {
   @DisplayName(
       "GET /collections/{slug} not password protected should include content without token")
   void getCollectionBySlug_notPasswordProtected_shouldIncludeContent() throws Exception {
-    // Arrange
     CollectionModel publicCollection =
         CollectionModel.builder()
             .id(1L)
@@ -717,7 +670,6 @@ class CollectionControllerProdTest {
     when(collectionService.getCollectionWithPagination(eq("public-gallery"), anyInt(), anyInt()))
         .thenReturn(publicCollection);
 
-    // Act & Assert
     mockMvc
         .perform(
             get("/api/read/collections/public-gallery")
@@ -728,23 +680,18 @@ class CollectionControllerProdTest {
         .andExpect(jsonPath("$.title", is("Public Gallery")))
         .andExpect(jsonPath("$.content", hasSize(1)))
         .andExpect(jsonPath("$.contentCount", is(5)));
-    // No Cache-Control assertion here: this controller no longer sets one. The route is not
-    // allow-listed, so CacheControlInterceptor stamps no-store in the running application.
-    // CacheControlInterceptorTest pins that, including why this route can never be public.
   }
 
   @Test
   @DisplayName(
       "GET /collections/{slug} password protected with valid cookie should include content")
   void getCollectionBySlug_passwordProtected_validCookie_shouldIncludeContent() throws Exception {
-    // Arrange
     CollectionModel protectedCollection = createPasswordProtectedCollection();
 
     when(collectionService.getCollectionWithPagination(eq("client-gallery"), anyInt(), anyInt()))
         .thenReturn(protectedCollection);
     when(collectionService.isGalleryAccessAuthorized(eq("client-gallery"), any())).thenReturn(true);
 
-    // Act & Assert
     mockMvc
         .perform(
             get("/api/read/collections/client-gallery")
@@ -763,9 +710,6 @@ class CollectionControllerProdTest {
   @DisplayName(
       "GET /collections/{slug} password-protected, group cookie via shared password, includes content")
   void getCollectionBySlug_passwordProtected_groupCookie_shouldIncludeContent() throws Exception {
-    // Sibling gallery scenario: viewer unlocked the parent (or another sibling) and now visits
-    // this gallery directly. Per the gated-yard model, isGalleryAccessAuthorized returns true
-    // because the fingerprint cookie matches this gallery's password.
     CollectionModel protectedCollection = createPasswordProtectedCollection();
     when(collectionService.getCollectionWithPagination(eq("client-gallery"), anyInt(), anyInt()))
         .thenReturn(protectedCollection);
@@ -786,7 +730,6 @@ class CollectionControllerProdTest {
   @Test
   @DisplayName("GET /collections/{slug} password protected with no cookie strips content")
   void getCollectionBySlug_passwordProtected_noCookie_stripsContent() throws Exception {
-    // Arrange
     CollectionModel protectedCollection = createPasswordProtectedCollection();
 
     when(collectionService.getCollectionWithPagination(eq("client-gallery"), anyInt(), anyInt()))
@@ -794,7 +737,6 @@ class CollectionControllerProdTest {
     when(collectionService.isGalleryAccessAuthorized(eq("client-gallery"), any()))
         .thenReturn(false);
 
-    // Act & Assert — no cookie attached
     mockMvc
         .perform(
             get("/api/read/collections/client-gallery")
@@ -807,13 +749,6 @@ class CollectionControllerProdTest {
         .andExpect(jsonPath("$.content").doesNotExist())
         .andExpect(jsonPath("$.contentCount").doesNotExist());
   }
-
-  // ============================================================================
-  // BE-H5: coverImage is RETAINED for protected galleries, cookie or not. The banner here used to
-  // read "must be stripped", which contradicted all three tests below and led a frontend reviewer
-  // to build against a stripping behaviour that has never existed. What is withheld from an
-  // unauthorized viewer is content and contentCount, not the cover.
-  // ============================================================================
 
   private CollectionModel createPasswordProtectedCollectionWithCover() {
     CollectionModel model = createPasswordProtectedCollection();
@@ -878,15 +813,10 @@ class CollectionControllerProdTest {
         .andExpect(jsonPath("$.coverImage.title", is("cover")));
   }
 
-  // ============================================================================
-  // Fix 2: resolveClientIp - X-Forwarded-For without X-Real-IP uses getRemoteAddr
-  // ============================================================================
-
   @Test
   @DisplayName(
       "POST /collections/{slug}/access with X-Forwarded-For but no X-Real-IP uses remote addr for rate limiting")
   void resolveClientIp_xForwardedForWithoutXRealIP_returnsRemoteAddr() throws Exception {
-    // Arrange: set up rate limiter to always allow, then accept password
     PasswordRequest passwordRequest = new PasswordRequest("correct-password");
     when(accessLimiter.allow(anyString(), eq("test-client-gallery"))).thenReturn(true);
     when(clientGalleryAuthService.validateClientGalleryAccess(
@@ -904,9 +834,6 @@ class CollectionControllerProdTest {
                     .maxAge(Duration.ofHours(24))
                     .build()));
 
-    // Act: send with only X-Forwarded-For, no X-Real-IP
-    // The controller must fall through to getRemoteAddr() ("127.0.0.1" in MockMvc)
-    // and the rate limiter must receive that address, not the spoofed "1.2.3.4"
     mockMvc
         .perform(
             post("/api/read/collections/test-client-gallery/access")
@@ -916,22 +843,13 @@ class CollectionControllerProdTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.hasAccess", is(true)));
 
-    // Verify the rate limiter was called with the actual remote address (not the spoofed header)
-    // MockMvc uses "127.0.0.1" as the remote address
     org.mockito.Mockito.verify(accessLimiter).allow("127.0.0.1", "test-client-gallery");
   }
-
-  // ============================================================================
-  // Fix 1: coverImage stripped for protected CLIENT_GALLERY on list endpoints
-  // The central fix is in CollectionProcessingUtil.buildBasicModel; these tests
-  // verify the controller passes through the already-stripped model unchanged.
-  // ============================================================================
 
   @Test
   @DisplayName(
       "GET /collections - password-protected CLIENT_GALLERY returned by service has null coverImage")
   void getAllCollections_protectedClientGallery_returnNullCoverImage() throws Exception {
-    // Service returns a model whose coverImage was already stripped by buildBasicModel
     CollectionModel protectedGallery =
         CollectionModel.builder()
             .id(10L)
@@ -939,7 +857,7 @@ class CollectionControllerProdTest {
             .slug("protected-gallery")
             .visibility(CollectionVisibility.LISTED)
             .isPasswordProtected(true)
-            .coverImage(null) // stripped by CollectionProcessingUtil.buildBasicModel
+            .coverImage(null)
             .contentCount(5)
             .totalPages(1)
             .currentPage(0)
