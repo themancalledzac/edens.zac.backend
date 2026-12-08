@@ -20,6 +20,9 @@ services:
       # Spring profile: must be explicitly set to dev, prod, or default (no silent fallback).
       SPRING_PROFILES_ACTIVE: "${SPRING_PROFILES_ACTIVE:?must be set: dev, prod, or default}"
       DEV_LOCAL_ADMIN_EXTRA_ADDRESSES: ${DEV_LOCAL_ADMIN_EXTRA_ADDRESSES:-}
+      # The dev disk-import routes read only under these two mounts (see volumes below).
+      PHOTOGRAPHY_PATH: ${PHOTOGRAPHY_PATH:-}
+      PHOTOGRAPHY_EXTERNAL_PATH: ${PHOTOGRAPHY_EXTERNAL_PATH:-}
 
       # AWS Config
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}

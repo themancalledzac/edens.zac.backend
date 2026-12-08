@@ -24,7 +24,6 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -174,7 +173,6 @@ class AdminController {
   public ResponseEntity<ImageUploadResult> createImages(
       @PathVariable Long collectionId,
       @RequestParam(value = "locationIds", required = false) List<Long> locationIds,
-      @RequestParam(value = "rawFilePaths", required = false) List<String> rawFilePaths,
       @RequestPart(value = "files", required = true) List<MultipartFile> files) {
     if (files == null || files.isEmpty()) {
       throw new IllegalArgumentException(
@@ -185,9 +183,7 @@ class AdminController {
       contentService.setCollectionLocationsIfMissing(collectionId, locationIds);
     }
 
-    Map<String, String> rawFilePathMap = parseRawFilePaths(rawFilePaths);
-    ImageUploadResult result =
-        imageUploadPipelineService.createImagesParallel(collectionId, files, rawFilePathMap);
+    ImageUploadResult result = imageUploadPipelineService.createImagesParallel(collectionId, files);
     log.info(
         "Created {} image(s) in collection: {} ({} failed)",
         result.successful().size(),
@@ -328,7 +324,6 @@ class AdminController {
       @RequestParam(value = "collectionDate", required = false)
           @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
           LocalDate collectionDate,
-      @RequestParam(value = "rawFilePaths", required = false) List<String> rawFilePaths,
       @RequestPart(value = "files", required = true) List<MultipartFile> files) {
     if (files == null || files.isEmpty()) {
       throw new IllegalArgumentException(
@@ -339,9 +334,8 @@ class AdminController {
         new CollectionRequests.Create(
             title, description, locationIds, locationNames, collectionDate, isClient, isBlog);
 
-    Map<String, String> rawFilePathMap = parseRawFilePaths(rawFilePaths);
     ImageUploadResult result =
-        imageUploadPipelineService.createCollectionWithImages(createRequest, files, rawFilePathMap);
+        imageUploadPipelineService.createCollectionWithImages(createRequest, files);
     log.info(
         "Created collection '{}' with {} image(s) ({} failed)",
         title,
@@ -437,22 +431,5 @@ class AdminController {
     metadataService.deleteLocation(id);
     log.info("Deleted location: {}", id);
     return ResponseEntity.ok(Map.of("success", true));
-  }
-
-  /**
-   * Parse rawFilePaths entries into a map of rendered filename to RAW file path. Each entry is
-   * formatted {@code "renderedFilename|/absolute/path/to/raw.NEF"}.
-   */
-  private Map<String, String> parseRawFilePaths(List<String> rawFilePaths) {
-    if (rawFilePaths == null || rawFilePaths.isEmpty()) {
-      return Map.of();
-    }
-    return rawFilePaths.stream()
-        .filter(entry -> entry != null && entry.contains("|"))
-        .collect(
-            Collectors.toMap(
-                entry -> entry.substring(0, entry.indexOf('|')),
-                entry -> entry.substring(entry.indexOf('|') + 1),
-                (existing, replacement) -> replacement));
   }
 }
