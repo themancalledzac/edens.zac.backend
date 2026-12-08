@@ -35,9 +35,9 @@ is the same failure the paragraph above was written to fix:
 
 | Section | Status |
 |---|---|
-| [Open security findings](#open-security-findings) | **2 open: S-30 (LOW), S-31 (LOW).** Both sit on the anonymous public read surface. Edit gate (rule 36): `grep -c '^- \[ \] \*\*S-'` = **2** at [#313](https://github.com/themancalledzac/edens.zac.backend/pull/313). **Rule 36 says two cells; there are three** -- this one, the Security-findings category row, and the gate line under the section head. **All three must move together.** **33 closed** (S-1..S-24, S-26..S-29, S-32..S-36; S-25 was never assigned). Highest issued is S-36. Numbered findings only; the unsettled questions have their own row. Prior states: [history](2026-08-22-backend-cleanup-history.md#open-security-findings-row-prior-states-moved-2026-09-01). |
+| [Open security findings](#open-security-findings) | **2 open: S-30 (LOW), S-31 (LOW).** Both sit on the anonymous public read surface. Edit gate (rule 36): `grep -c '^- \[ \] \*\*S-'` = **2** at [#313](https://github.com/themancalledzac/edens.zac.backend/pull/313). **Rule 36 says two cells; there are three** -- this one, the Security-findings category row, and the gate line under the section head. **All three must move together.** **34 closed** (S-1..S-24, S-26..S-29, S-32..S-37; S-25 was never assigned). Highest issued is S-37. Numbered findings only; the unsettled questions have their own row. Prior states: [history](2026-08-22-backend-cleanup-history.md#open-security-findings-row-prior-states-moved-2026-09-01). |
 | [Cross-repo findings owed to the frontend](#cross-repo-findings-owed-to-the-frontend) | **3 open: FE-2, FE-3, FE-4.** FE-5 closed 2026-09-05 (edens.zac#351 shipped the dev-workflow note); FE-1 closed as won't-do 2026-09-01; the #294 page-size debt closed as accepted 2026-09-02. Gate: `grep -c '^- \[ \] \*\*FE-'` = **3**, measured on the review branch `docs/eleventh-run-review` (from `afa39d6f`, 2026-09-05); re-run on `main` after merge. All three are filed on the frontend board and stay open here until the frontend acts. The count lives in the section, not the heading. Prior states: [history](2026-08-22-backend-cleanup-history.md#cross-repo-row-prior-states-moved-2026-09-01). |
-| [Decisions needed from the user](#decisions-needed-from-the-user) | **3 open as of 2026-09-05, and ONE is waiting on you**: how is disk import triggered (promoted from Appendix C; one sentence settles it). The other two sit under [Parked by decision](#parked-by-decision--waiting-on-nobody). Edit gate (rule 36): the count is over the section's own `- [ ] ` lines; re-run it and update this row together. Prior states: [history](2026-08-22-backend-cleanup-history.md#decisions-row-prior-states-moved-2026-09-01). |
+| [Decisions needed from the user](#decisions-needed-from-the-user) | **2 open as of 2026-12-04, none waiting on you**: the disk-import question was answered 2026-12-04 (the Lightroom plugin calls it; the routes are now dev-only). Both open rows sit under [Parked by decision](#parked-by-decision--waiting-on-nobody). Edit gate (rule 36): the count is over the section's own `- [ ] ` lines; re-run it and update this row together. Prior states: [history](2026-08-22-backend-cleanup-history.md#decisions-row-prior-states-moved-2026-09-01). |
 | [Tests that cannot fail](2026-08-22-backend-cleanup-history.md#tests-that-cannot-fail--closed-2026-08-30-moved-from-the-tracker) | **0 open of 6 — CLOSED 2026-08-30.** The last three shipped in one session (#239, #240, #241), each mutation-proved against `main` first. Two of the three carried a wrong premise that was corrected while closing: the share-link credential is a `Set-Cookie`, not a response-body token; and the `AdminUserControllerTest` pointer the board suggested names a test that does not redden on that mutation. Write-ups in history. |
 | [Rule 37 debt](2026-08-22-backend-cleanup-history.md#rule-37-debt--r-1-closed-2026-08-30-moved-from-the-tracker) | **0 open — R-1 closed 2026-08-30 ([#238](https://github.com/themancalledzac/edens.zac.backend/pull/238)).** Taught working rule 39. The wider per-package sweep is not tracked here; it is the Inline-comments row in the category table below. |
 | [Stale side branches](#stale-side-branches) | **Zero open PRs, re-run 2026-09-05** (`gh pr list --state open --json number` = `[]`). **Nine worktrees plus the main checkout, re-run 2026-09-05** (`git worktree list` = 10 rows): seven under `edens.zac.backend.worktrees/`, two under `.claude/worktrees/`; three are merged-work worktrees to remove. Four of the eight tracked branches have no `origin` ref; measure against local refs. Prior state: [history](2026-08-22-backend-cleanup-history.md#stale-side-branches-row-prior-state-moved-2026-09-01). |
@@ -64,7 +64,7 @@ Original estimate: roughly 4,500-5,000 lines removed against a few hundred added
 | Category | Count | Deletable lines (est.) |
 |---|---|---|
 | Bugs (fix, not delete) | **22** (5 high) -- **22 shipped, 0 open.** Bug #32 was filed 2026-09-05 from Appendix C and closed 2026-09-06 ([#314](https://github.com/themancalledzac/edens.zac.backend/pull/314)). Gate: `grep -c '^- \[ \] \*\*Bug #'` = **0** at [#314](https://github.com/themancalledzac/edens.zac.backend/pull/314). Items **#22 through #34, with #30 closed**, are filed in the same number series but are feature dependencies, doc bugs and coverage items; they open with `**#NN` and have their own gate: `grep -c '^- \[ \] \*\*#[0-9]'` = **4** (#22, #31, #33, #34), re-measured 2026-09-08 on `docs/close-out-thirteenth-run` and unchanged -- #31 stays open on its FE and `is_film` halves even though its coverage debt is paid. **Use this wide form, never `'^- \[ \] \*\*#2'`**; the day the narrow gate went blind is rule 53's lesson and lives in history. Prior state: [history](2026-08-22-backend-cleanup-history.md#bugs-category-row-prior-state-moved-2026-09-01). | -- |
-| Security findings | **2 open: S-30 (LOW), S-31 (LOW).** Checkbox check: `grep -c '^- \[ \] \*\*S-'` = **2** at [#313](https://github.com/themancalledzac/edens.zac.backend/pull/313); edit this cell, the section-table row **and the gate line under the section head** together -- rule 36 names two, but there are three. **33 closed** (S-1..S-24, S-26..S-29, S-32..S-36; S-25 was never assigned). Numbered findings only; the unsettled questions have their own gate. Prior state: [history](2026-08-22-backend-cleanup-history.md#security-findings-category-row-prior-state-moved-2026-09-01). | -- |
+| Security findings | **2 open: S-30 (LOW), S-31 (LOW).** Checkbox check: `grep -c '^- \[ \] \*\*S-'` = **2** at [#313](https://github.com/themancalledzac/edens.zac.backend/pull/313); edit this cell, the section-table row **and the gate line under the section head** together -- rule 36 names two, but there are three. **34 closed** (S-1..S-24, S-26..S-29, S-32..S-37; S-25 was never assigned). Numbered findings only; the unsettled questions have their own gate. Prior state: [history](2026-08-22-backend-cleanup-history.md#security-findings-category-row-prior-state-moved-2026-09-01). | -- |
 | Dead code (main) | ~60 methods/fields/files | ~1,000 |
 | Inline comments | **RE-RUN 2026-09-08 on `main` at `41ec264f`. Leading form: **1,372** (203 main / **1,169** test). Trailing form: **67**.** **The stamp of 1,183 had been stale since the twelfth close-out and two close-outs restamped other gates while leaving this one.** Reconciled line-for-line (rule 42), each window attributed to one file: `1,183 -> 1,180` at `bad67029` is `ContentRepositoryRoleVisibilityIntegrationTest` 3 -> 0; `1,180 -> 1,173` at `2bc62a20` is `MessagesControllerAdminTest` 7 -> 0 ([#318](https://github.com/themancalledzac/edens.zac.backend/pull/318)); `1,173 -> 1,169` at `f70c6c99` is `MessageRepositoryTest` 4 -> 0 ([#322](https://github.com/themancalledzac/edens.zac.backend/pull/322)). Main is `203 -> 203`, unmoved across every merge since `afa39d6f`. **All three are the delete-on-touch rule firing inside a code MR, not sweep MRs -- see working rule 59.** Use the `git grep` form below (rule 50). Measurement history: [history](2026-08-22-backend-cleanup-history.md#inline-comment-count-measurement-history). | ~300 net (also low) |
 
@@ -348,8 +348,9 @@ path-literal grep missed it; `downloadCollectionSelectionUrl` at `:41` adds the 
 `GET /api/read/content/images/{id}/download` is live the same way (`downloads.ts:25`). Do not delete
 either.
 
-The `jobs/` and `from-disk` pair is the disk-import question now under "Decisions needed from the
-user" (promoted from Appendix C 2026-09-05); this scan settled its frontend half.
+The `ingest`, `from-disk` and `jobs/` routes are dead in the frontend but live in the Lightroom
+export plugin, which calls them on `localhost:8080`. Answered 2026-12-04 under "Decisions needed from
+the user".
 
 **Item #22 is not listed here.** It is backend work the frontend is blocked on, the opposite direction
 from this section, and lives under [Bugs filed after the waves closed](#bugs-filed-after-the-waves-closed-2026-08-29).
@@ -386,6 +387,7 @@ surface. Gate: `grep -c '^- \[ \] \*\*S-'` = **2** at [#313](https://github.com/
 - [x] **S-34** (MED) the tag view returned images from a LISTED password-protected gallery -- [#309](https://github.com/themancalledzac/edens.zac.backend/pull/309), 2026-09-05. One unconditional `AND col.gallery_password IS NULL`; both callers serve the anonymous view. **Rider still open as S-36.**
 - [x] **S-35** (MED) `GET /api/read/content/locations` listed a location whose only content is a private gallery -- [#313](https://github.com/themancalledzac/edens.zac.backend/pull/313), 2026-09-06. The orphan expression is now one constant used by both the projection and the `HAVING`, so the two copies cannot drift again. **The row's prescribed fix was half right and the other half would have made it worse.** The positive `PUBLIC_COLLECTION_MEMBERSHIP` requirement is what closes it; a `gallery_password` term on the `NOT EXISTS` -- the row's other reading -- would have made an image held at the location by a LISTED protected gallery *start* counting as an orphan. A test now guards against someone making that change later. `collection_count` was checked and correctly has no password term: a LISTED protected gallery is meant to be discoverable as a tile.
 - [x] **S-36** (LOW) a signed-in USER could save and re-read an image from a LISTED password-protected gallery -- [#311](https://github.com/themancalledzac/edens.zac.backend/pull/311), 2026-09-06. `AND col.gallery_password IS NULL` on the LISTED arm of `isImageVisibleToUser` and `findSavedImagesByUserId`. **The role-grant arm was left open deliberately and two tests now pin it that way:** `role_collection` grants are visibility-agnostic (`RoleGrantPropagationService.setGrant`), so they are how a named client reaches their own gated gallery -- filtering that arm would revoke access from the people the grant was issued to.
+- [x] **S-37** (**HIGH**) both download routes handed a presigned original to anyone for an image outside a password-protected gallery: HIDDEN, UNLISTED or LISTED collections, role-only galleries and orphan images, and the ZIP route skipped the HIDDEN check -- filed and closed 2026-12-04 from the 2026-12-04 review (finding 2). `DownloadAccessService` now requires a right per image: admin, a CLIENT grant on a containing collection, or a gallery cookie for every protected collection that contains it. The ZIP route applies the read path's visibility rule to the slug and 404s an image id outside the collection. Pinned by `DownloadAuthorizationIntegrationTest`. The rule awaits owner confirmation.
 - [ ] **S-30** (LOW) **`GET /api/read/content/people` lists every row in `users`, not every tagged
   person.** `MetadataService.getAllPeople` (`:112`) calls
   `PersonRepository.findAllByOrderByPersonNameAsc` (`:49-52`), which is literally
@@ -851,8 +853,8 @@ no endpoint changed. Inventory and reasoning:
   2, `AdminControllerSetPeopleTest` 2; re-counted 2026-09-04, and the earlier 39 had no command). The trailing `// PENDING, PROCESSING, COMPLETED, FAILED` comment
   at `JobTrackingService:29` is a rule-37 violation on its own and a one-line fix that does not
   need the enum decision. Adding `COMPLETED_WITH_ERRORS` is **UNBLOCKED** -- there is no frontend
-  job-status poller at all, so the new enum value breaks no consumer. **Whether the whole
-  job-status surface is dead** is the disk-import question under "Decisions needed from the user".
+  job-status poller at all, so the new enum value breaks no consumer. The job-status surface
+  is live: the Lightroom plugin polls it (answered 2026-12-04).
 - [ ] Verb-style routes `POST /collections/createCollection` and `POST /content/content` (plus a third the item missed, `GET /api/admin/collections/{slug}/update`). **Both confirmed live in the frontend** (`app/lib/api/collections.ts`, `app/lib/api/content.ts`, one caller each), with **62** backend test references (`git grep -c 'createCollection\|/content/content\|/update"' -- src/test/java | awk -F: '{s+=$NF} END {print s}'`, re-run 2026-09-04). All three routes re-verified exact: `AdminController:104`, `:220`, `:140`. The alias half is COLD; the retire half needs a frontend release.
 - [ ] Route the gallery-access save failure through an exception instead of a `saved()` boolean
   with a hand-built 400 (`CollectionAdminController`). **This is an undeclared wire change**: today
@@ -1087,10 +1089,9 @@ Verified good, for the record: `AdminUserControllerTest` is real behavior testin
 Returned to the tracker 2026-08-29: the #236 re-split (`32d2168`) had moved this section into the
 history file, breaking the Progress links and the history file's "nothing here is open" rule.
 
-**Three rows are open; one is a question for the user.** The disk-import question below was promoted
-from Appendix C on 2026-09-05. The other two sit under
-[Parked by decision](#parked-by-decision--waiting-on-nobody) at the end of this section, so this
-section's open count is one question plus two parked rows.
+**Two rows are open, and both are parked.** They sit under
+[Parked by decision](#parked-by-decision--waiting-on-nobody) at the end of this section. The
+disk-import question was answered 2026-12-04.
 
 *(Three decisions -- `enforce-authz`, `parseImageDate`, bare-array responses -- were answered and
 shipped 2026-08-30 in [#243](https://github.com/themancalledzac/edens.zac.backend/pull/243). Answers and reasoning:
@@ -1115,7 +1116,11 @@ shipped 2026-08-30 in [#243](https://github.com/themancalledzac/edens.zac.backen
   array**, answered 2026-09-01. Closes FE-1 as won't-do; the removal is a COLD item under MR 19,
   and GIFs on location pages are filed separately as a `searchImages` widening.
 
-- [ ] **How is disk import triggered?** *(Promoted 2026-09-05 from Appendix C, where it sat as the
+- [x] **How is disk import triggered?** **By the Lightroom export plugin** (`lightroom-portfolio-export`,
+  `PortfolioExportServiceProvider.lua`), against `http://localhost:8080`. Answered 2026-12-04. The
+  2026-12-04 security review found the routes read any path the server can read, so `ingest` and
+  `from-disk` moved to the `@Profile("dev")` `DiskImportControllerDev` and return 404 in prod.
+  `jobs/{jobId}` and `JobTrackingService` stay. *(Promoted 2026-09-05 from Appendix C, where it sat as the
   "job-status endpoint may be dead" lead since 2026-08-24.)*
   `POST /api/admin/content/images/{collectionId}/from-disk` (`AdminController:389`) returns 202 with a
   `jobId` and `GET /api/admin/content/images/jobs/{jobId}` (`:419`) serves the status. No frontend
@@ -1356,8 +1361,7 @@ edit carefully (rule from the tenth and eleventh runs; both did it this way).
 settled conclusions. U-1, U-2, the production collation and the MR 18 #13 dedupe grounds are all
 settled with evidence and are not open questions.
 
-**Nothing to ask the user first.** The one question waiting on them -- how disk import is triggered
--- is not on the review's path and can be answered any time.
+**Nothing to ask the user first.** The disk-import question was answered 2026-12-04.
 
 ### What held (do not re-investigate)
 
@@ -1404,7 +1408,7 @@ filed this run. All five gates re-run on `main` at `41ec264f` and all hold: `S-`
 - **BLOCKED (ordering):** MR 25's `CollectionRequests.Update`, on the `Update` half of the
   `TestFixtures` pass. Its count is verified: 25 sites, 8 files.
 - **BLOCKED (user):** U-3; the `coverImage` stripping row; `V54FoldMigrationIntegrationTest`; MR 22's
-  try-catch row; the disk-import question.
+  try-catch row.
 - **BLOCKED (other repo):** FE-2, FE-3, FE-4; #31's FE half (RC1).
 - **PARKED by decision:** gallery passwords and C7's partial indexes.
 

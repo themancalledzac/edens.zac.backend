@@ -101,12 +101,9 @@ class AdminControllerTest {
     testImages = List.of(testImage);
   }
 
-  // ============== PATCH /api/admin/content/images ==============
-
   @Test
   @DisplayName("PATCH /content/images should update images with tags")
   void updateImages_shouldUpdateImagesWithTags() throws Exception {
-    // Arrange
     CollectionRequests.TagUpdate tagUpdate =
         new CollectionRequests.TagUpdate(
             List.of(1L, 2L), List.of("landscape", "nature"), List.of(3L));
@@ -125,7 +122,6 @@ class AdminControllerTest {
 
     when(contentService.updateImages(any(List.class))).thenReturn(response);
 
-    // Act & Assert
     mockMvc
         .perform(
             patch("/api/admin/content/images")
@@ -142,10 +138,6 @@ class AdminControllerTest {
   @Test
   @DisplayName("PATCH /content/images rejects an element missing its required id")
   void updateImages_elementMissingId_is400() throws Exception {
-    // Pins behavior that already worked: on Spring Boot 3.5, HandlerMethodValidator cascades
-    // @Valid into list elements whichever position it is written in, so the @NotNull on id was
-    // always enforced here. The parameter was rewritten to List<@Valid ...> for clarity and to
-    // match EditController.patchImages, not to change this.
     String body = "[{\"title\":\"no id\"}]";
 
     mockMvc
@@ -161,9 +153,6 @@ class AdminControllerTest {
   @Test
   @DisplayName("PATCH /content/images rejects a rating outside the 0-5 the column allows")
   void updateImages_ratingOutOfRange_is400() throws Exception {
-    // The real half of tracker bug #4: ContentImageUpdateRequest.rating carried no bound while the
-    // collaborator DTO constrained 0-5, so the admin route accepted values the CHECK constraint
-    // on content_image would reject.
     String body = "[{\"id\":1,\"rating\":9}]";
 
     mockMvc
@@ -179,7 +168,6 @@ class AdminControllerTest {
   @Test
   @DisplayName("PATCH /content/images should update images with people")
   void updateImages_shouldUpdateImagesWithPeople() throws Exception {
-    // Arrange
     CollectionRequests.PersonUpdate personUpdate =
         new CollectionRequests.PersonUpdate(
             List.of(5L, 6L), List.of("John Doe", "Jane Smith"), List.of(7L));
@@ -198,7 +186,6 @@ class AdminControllerTest {
 
     when(contentService.updateImages(any(List.class))).thenReturn(response);
 
-    // Act & Assert
     mockMvc
         .perform(
             patch("/api/admin/content/images")
@@ -215,7 +202,6 @@ class AdminControllerTest {
   @Test
   @DisplayName("PATCH /content/images should update images with camera/lens/filmType metadata")
   void updateImages_shouldUpdateImagesWithCameraLensFilmType() throws Exception {
-    // Arrange
     ContentImageUpdateRequest.CameraUpdate cameraUpdate =
         ContentImageUpdateRequest.CameraUpdate.builder().newValue("Canon AE-1").build();
 
@@ -242,7 +228,6 @@ class AdminControllerTest {
 
     when(contentService.updateImages(any(List.class))).thenReturn(response);
 
-    // Act & Assert
     mockMvc
         .perform(
             patch("/api/admin/content/images")
@@ -259,7 +244,6 @@ class AdminControllerTest {
   @Test
   @DisplayName("PATCH /content/images should update images with all metadata combined")
   void updateImages_shouldUpdateImagesWithAllMetadata() throws Exception {
-    // Arrange
     CollectionRequests.TagUpdate tagUpdate =
         new CollectionRequests.TagUpdate(List.of(1L), List.of("travel"), List.of());
 
@@ -294,7 +278,6 @@ class AdminControllerTest {
 
     when(contentService.updateImages(any(List.class))).thenReturn(response);
 
-    // Act & Assert
     mockMvc
         .perform(
             patch("/api/admin/content/images")
@@ -311,14 +294,12 @@ class AdminControllerTest {
   @Test
   @DisplayName("PATCH /content/images should handle invalid request")
   void updateImages_shouldHandleInvalidRequest() throws Exception {
-    // Arrange
     ContentImageUpdateRequest updateRequest =
         ContentImageUpdateRequest.builder().id(999L).title("Non-existent Image").build();
 
     when(contentService.updateImages(any(List.class)))
         .thenThrow(new ResourceNotFoundException("Image not found with ID: 999"));
 
-    // Act & Assert
     mockMvc
         .perform(
             patch("/api/admin/content/images")
@@ -333,14 +314,12 @@ class AdminControllerTest {
   @Test
   @DisplayName("PATCH /content/images should handle general errors")
   void updateImages_shouldHandleGeneralErrors() throws Exception {
-    // Arrange
     ContentImageUpdateRequest updateRequest =
         ContentImageUpdateRequest.builder().id(1L).title("Test Image").build();
 
     when(contentService.updateImages(any(List.class)))
         .thenThrow(new RuntimeException("Database error"));
 
-    // Act & Assert
     mockMvc
         .perform(
             patch("/api/admin/content/images")
@@ -352,12 +331,9 @@ class AdminControllerTest {
     verify(contentService).updateImages(anyList());
   }
 
-  // ============== POST /api/admin/content/images/{collectionId} ==============
-
   @Test
   @DisplayName("POST /content/images/{collectionId} should create images in collection")
   void createImages_shouldCreateImagesInCollection() throws Exception {
-    // Arrange
     MockMultipartFile file1 =
         new MockMultipartFile("files", "photo1.jpg", MediaType.IMAGE_JPEG_VALUE, "img1".getBytes());
     MockMultipartFile file2 =
@@ -368,7 +344,6 @@ class AdminControllerTest {
     when(imageUploadPipelineService.createImagesParallel(eq(1L), anyList(), anyMap()))
         .thenReturn(uploadResult);
 
-    // Act & Assert
     mockMvc
         .perform(multipart("/api/admin/content/images/{collectionId}", 1L).file(file1).file(file2))
         .andExpect(status().isCreated())
@@ -380,12 +355,9 @@ class AdminControllerTest {
     verify(contentService, never()).setCollectionLocationsIfMissing(any(), any());
   }
 
-  // ============== POST /api/admin/content/images/create-collection ==============
-
   @Test
   @DisplayName("POST /content/images/create-collection should create collection and upload images")
   void createCollectionWithImages_shouldCreateCollectionAndUploadImages() throws Exception {
-    // Arrange
     MockMultipartFile file =
         new MockMultipartFile("files", "photo.jpg", MediaType.IMAGE_JPEG_VALUE, "img".getBytes());
 
@@ -395,7 +367,6 @@ class AdminControllerTest {
             any(CollectionRequests.Create.class), anyList(), anyMap()))
         .thenReturn(uploadResult);
 
-    // Act & Assert
     mockMvc
         .perform(
             multipart("/api/admin/content/images/create-collection")
@@ -414,7 +385,6 @@ class AdminControllerTest {
   @Test
   @DisplayName("POST /content/images/create-collection should accept the isClient/isBlog booleans")
   void createCollectionWithImages_acceptsClientBlogBooleans() throws Exception {
-    // Arrange
     MockMultipartFile file =
         new MockMultipartFile("files", "photo.jpg", MediaType.IMAGE_JPEG_VALUE, "img".getBytes());
 
@@ -424,7 +394,6 @@ class AdminControllerTest {
             any(CollectionRequests.Create.class), anyList(), anyMap()))
         .thenReturn(uploadResult);
 
-    // Act & Assert: the frontend sends title + the two booleans, and nothing else.
     mockMvc
         .perform(
             multipart("/api/admin/content/images/create-collection")
@@ -446,9 +415,6 @@ class AdminControllerTest {
   @Test
   @DisplayName("POST /content/images/create-collection with no booleans binds both of them null")
   void createCollectionWithImages_noBooleans_bindsBothNull() throws Exception {
-    // Multipart is the only write surface where "neither flag" is unobservable in-band, so pin
-    // that omitted booleans reach the service as null rather than false: CollectionFlags, not the
-    // binder, is what turns a null into a stored false.
     MockMultipartFile file =
         new MockMultipartFile("files", "photo.jpg", MediaType.IMAGE_JPEG_VALUE, "img".getBytes());
 
@@ -473,113 +439,15 @@ class AdminControllerTest {
     assertThat(createCaptor.getValue().isBlog()).isNull();
   }
 
-  // ============== POST /api/admin/content/images/{collectionId}/from-disk ==============
-
-  @Test
-  @DisplayName("POST /content/images/{collectionId}/from-disk should accept and return job ID")
-  void createImagesFromDisk_shouldAcceptAndReturnJobId() throws Exception {
-    // Arrange
-    UUID jobId = UUID.randomUUID();
-    JobTrackingService.JobStatus jobStatus = mock(JobTrackingService.JobStatus.class);
-    when(jobStatus.jobId()).thenReturn(jobId);
-    when(jobStatus.totalFiles()).thenReturn(3);
-
-    when(imageUploadPipelineService.processFilesFromDisk(eq(5L), any(DiskUploadRequest.class)))
-        .thenReturn(jobStatus);
-
-    DiskUploadRequest request =
-        new DiskUploadRequest(
-            List.of(
-                new DiskUploadRequest.FileEntry("/tmp/photo1.jpg", null, null, null, null, null),
-                new DiskUploadRequest.FileEntry("/tmp/photo2.jpg", null, null, null, null, null),
-                new DiskUploadRequest.FileEntry(
-                    "/tmp/photo3.jpg", "/tmp/photo3.nef", null, null, null, null)),
-            null);
-
-    // Act & Assert
-    mockMvc
-        .perform(
-            post("/api/admin/content/images/{collectionId}/from-disk", 5L)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(request)))
-        .andExpect(status().isAccepted())
-        .andExpect(jsonPath("$.jobId", is(jobId.toString())))
-        .andExpect(jsonPath("$.totalFiles", is(3)))
-        .andExpect(jsonPath("$.message", is("Processing started")));
-
-    verify(imageUploadPipelineService).processFilesFromDisk(eq(5L), any(DiskUploadRequest.class));
-  }
-
-  // ============== POST /api/admin/content/images/ingest ==============
-
-  @Test
-  @DisplayName("POST /content/images/ingest should accept and return job ID (no collectionId)")
-  void ingestImages_shouldAcceptAndReturnJobId() throws Exception {
-    // Arrange
-    UUID jobId = UUID.randomUUID();
-    JobTrackingService.JobStatus jobStatus = mock(JobTrackingService.JobStatus.class);
-    when(jobStatus.jobId()).thenReturn(jobId);
-    when(jobStatus.totalFiles()).thenReturn(2);
-
-    when(imageUploadPipelineService.ingestFilesGroupedByDay(any(DiskUploadRequest.class)))
-        .thenReturn(jobStatus);
-
-    DiskUploadRequest request =
-        new DiskUploadRequest(
-            List.of(
-                new DiskUploadRequest.FileEntry(
-                    "/tmp/photo1.jpg",
-                    null,
-                    List.of("Alice"),
-                    List.of("street", "film"),
-                    List.of("Amsterdam"),
-                    "2024-03-24"),
-                new DiskUploadRequest.FileEntry(
-                    "/tmp/photo2.jpg", null, null, null, null, "2024-03-25")),
-            null);
-
-    // Act & Assert
-    mockMvc
-        .perform(
-            post("/api/admin/content/images/ingest")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(request)))
-        .andExpect(status().isAccepted())
-        .andExpect(jsonPath("$.jobId", is(jobId.toString())))
-        .andExpect(jsonPath("$.totalFiles", is(2)))
-        .andExpect(jsonPath("$.message", is("Processing started")));
-
-    verify(imageUploadPipelineService).ingestFilesGroupedByDay(any(DiskUploadRequest.class));
-  }
-
-  @Test
-  @DisplayName("POST /content/images/ingest should reject empty files list with 400")
-  void ingestImages_emptyFiles_shouldReturnBadRequest() throws Exception {
-    DiskUploadRequest request = new DiskUploadRequest(List.of(), null);
-
-    mockMvc
-        .perform(
-            post("/api/admin/content/images/ingest")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(request)))
-        .andExpect(status().isBadRequest());
-
-    verify(imageUploadPipelineService, never()).ingestFilesGroupedByDay(any());
-  }
-
-  // ============== GET /api/admin/content/images/jobs/{jobId} ==============
-
   @Test
   @DisplayName("GET /content/images/jobs/{jobId} should return job status")
   void getJobStatus_shouldReturnJobStatus() throws Exception {
-    // Arrange
     UUID jobId = UUID.randomUUID();
     JobTrackingService.JobStatusResponse response =
         new JobTrackingService.JobStatusResponse(jobId, "PROCESSING", 5, 3, 2, 1, 0, List.of());
 
     when(jobTrackingService.getJob(jobId)).thenReturn(Optional.of(response));
 
-    // Act & Assert
     mockMvc
         .perform(get("/api/admin/content/images/jobs/{jobId}", jobId))
         .andExpect(status().isOk())
@@ -594,11 +462,9 @@ class AdminControllerTest {
   @Test
   @DisplayName("GET /content/images/jobs/{jobId} should return 404 when not found")
   void getJobStatus_shouldReturn404WhenNotFound() throws Exception {
-    // Arrange
     UUID jobId = UUID.randomUUID();
     when(jobTrackingService.getJob(jobId)).thenReturn(Optional.empty());
 
-    // Act & Assert
     mockMvc
         .perform(get("/api/admin/content/images/jobs/{jobId}", jobId))
         .andExpect(status().isNotFound());
@@ -606,12 +472,9 @@ class AdminControllerTest {
     verify(jobTrackingService).getJob(jobId);
   }
 
-  // ============== POST /api/admin/content/tags ==============
-
   @Test
   @DisplayName("POST /content/tags should create a new tag")
   void createTag_shouldCreateNewTag() throws Exception {
-    // Arrange
     ContentRequests.CreateTag request = new ContentRequests.CreateTag("landscape");
 
     Map<String, Object> response = new HashMap<>();
@@ -620,7 +483,6 @@ class AdminControllerTest {
 
     when(metadataService.createTag("landscape")).thenReturn(response);
 
-    // Act & Assert
     mockMvc
         .perform(
             post("/api/admin/content/tags")
@@ -636,13 +498,11 @@ class AdminControllerTest {
   @Test
   @DisplayName("POST /content/tags should handle duplicate tag error")
   void createTag_shouldHandleDuplicateTagError() throws Exception {
-    // Arrange
     ContentRequests.CreateTag request = new ContentRequests.CreateTag("landscape");
 
     when(metadataService.createTag("landscape"))
         .thenThrow(new IllegalArgumentException("Tag already exists: landscape"));
 
-    // Act & Assert
     mockMvc
         .perform(
             post("/api/admin/content/tags")
@@ -657,12 +517,10 @@ class AdminControllerTest {
   @Test
   @DisplayName("POST /content/tags should handle general errors")
   void createTag_shouldHandleGeneralErrors() throws Exception {
-    // Arrange
     ContentRequests.CreateTag request = new ContentRequests.CreateTag("landscape");
 
     when(metadataService.createTag("landscape")).thenThrow(new RuntimeException("Database error"));
 
-    // Act & Assert
     mockMvc
         .perform(
             post("/api/admin/content/tags")
@@ -674,12 +532,9 @@ class AdminControllerTest {
     verify(metadataService).createTag("landscape");
   }
 
-  // ============== POST /api/admin/content/people ==============
-
   @Test
   @DisplayName("POST /content/people should create a new person")
   void createPerson_shouldCreateNewPerson() throws Exception {
-    // Arrange
     ContentRequests.CreatePerson request = new ContentRequests.CreatePerson("John Doe");
 
     Map<String, Object> response = new HashMap<>();
@@ -688,7 +543,6 @@ class AdminControllerTest {
 
     when(metadataService.createPerson("John Doe")).thenReturn(response);
 
-    // Act & Assert
     mockMvc
         .perform(
             post("/api/admin/content/people")
@@ -704,13 +558,11 @@ class AdminControllerTest {
   @Test
   @DisplayName("POST /content/people should handle duplicate person error")
   void createPerson_shouldHandleDuplicatePersonError() throws Exception {
-    // Arrange
     ContentRequests.CreatePerson request = new ContentRequests.CreatePerson("John Doe");
 
     when(metadataService.createPerson("John Doe"))
         .thenThrow(new IllegalArgumentException("Person already exists: John Doe"));
 
-    // Act & Assert
     mockMvc
         .perform(
             post("/api/admin/content/people")
@@ -725,13 +577,11 @@ class AdminControllerTest {
   @Test
   @DisplayName("POST /content/people should handle general errors")
   void createPerson_shouldHandleGeneralErrors() throws Exception {
-    // Arrange
     ContentRequests.CreatePerson request = new ContentRequests.CreatePerson("John Doe");
 
     when(metadataService.createPerson("John Doe"))
         .thenThrow(new RuntimeException("Database error"));
 
-    // Act & Assert
     mockMvc
         .perform(
             post("/api/admin/content/people")
@@ -742,8 +592,6 @@ class AdminControllerTest {
 
     verify(metadataService).createPerson("John Doe");
   }
-
-  // ============== GET and DELETE endpoints ==============
 
   @Test
   @DisplayName("GET /content/images should return all images")
@@ -850,11 +698,9 @@ class AdminControllerTest {
   @Test
   @DisplayName("GET /content/images should handle errors")
   void getAllImages_shouldHandleErrors() throws Exception {
-    // Arrange
     when(contentService.searchImages(any(ImageSearchRequest.class)))
         .thenThrow(new RuntimeException("Database error"));
 
-    // Act & Assert
     mockMvc.perform(get("/api/admin/content/images")).andExpect(status().isInternalServerError());
 
     verify(contentService).searchImages(any(ImageSearchRequest.class));
@@ -863,7 +709,6 @@ class AdminControllerTest {
   @Test
   @DisplayName("DELETE /content/images should delete images")
   void deleteImages_shouldDeleteImages() throws Exception {
-    // Arrange
     Map<String, List<Long>> request = Map.of("imageIds", List.of(1L, 2L));
 
     Map<String, Object> response = new HashMap<>();
@@ -872,7 +717,6 @@ class AdminControllerTest {
 
     when(contentService.deleteImages(any(List.class))).thenReturn(response);
 
-    // Act & Assert
     mockMvc
         .perform(
             delete("/api/admin/content/images")
@@ -888,13 +732,11 @@ class AdminControllerTest {
   @Test
   @DisplayName("DELETE /content/images should handle invalid request")
   void deleteImages_shouldHandleInvalidRequest() throws Exception {
-    // Arrange
     Map<String, List<Long>> request = Map.of("imageIds", List.of(999L));
 
     when(contentService.deleteImages(any(List.class)))
         .thenThrow(new ResourceNotFoundException("Image not found with ID: 999"));
 
-    // Act & Assert
     mockMvc
         .perform(
             delete("/api/admin/content/images")
@@ -909,13 +751,11 @@ class AdminControllerTest {
   @Test
   @DisplayName("DELETE /content/images should handle general errors")
   void deleteImages_shouldHandleGeneralErrors() throws Exception {
-    // Arrange
     Map<String, List<Long>> request = Map.of("imageIds", List.of(1L));
 
     when(contentService.deleteImages(any(List.class)))
         .thenThrow(new RuntimeException("Database error"));
 
-    // Act & Assert
     mockMvc
         .perform(
             delete("/api/admin/content/images")
@@ -964,8 +804,6 @@ class AdminControllerTest {
   @Test
   @DisplayName("POST /content/content should return 500 when the service returns null")
   void createTextContent_serviceReturnsNull_returns500() throws Exception {
-    // A null from the service is a server-side failure, not a bad request. This used to be
-    // reported as 400, which told the caller to fix a request that was already valid.
     ContentRequests.CreateTextContent request =
         new ContentRequests.CreateTextContent(1L, "Title", "Description", "Some text", null);
 
