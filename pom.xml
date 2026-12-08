@@ -21,8 +21,9 @@
           dependency past a published advisory; drop the entry once Boot manages a version
           at or above it.
             netty         4.1.137 - SPDY/HTTP2 ByteBuf leaks, Bzip2 decoder hang, CORS bypass
-            jackson-bom   2.21.9  - @JsonView / @JsonIgnoreProperties deserialization bypasses;
-                                    jackson-core and jackson-databind DoS fixed in 2.21.7
+            jackson-bom   2.21.9  - every security fix in 2.21.7 through 2.21.9 (DoS in core and
+                                    databind, deserialization and polymorphic type-check bypasses).
+                                    Does not reach the AWS SDK's shaded jackson-core (S-38).
             log4j2        2.25.5  - MapMessage non-finite float encoding
             httpcore5     5.4.3   - HPackDecoder unbounded header list, HTTP/1 parse memory DoS
             httpclient5   5.6.4   - connection leak on Content-Encoding decode error

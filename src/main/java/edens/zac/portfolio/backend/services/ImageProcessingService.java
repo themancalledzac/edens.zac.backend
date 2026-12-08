@@ -1,5 +1,6 @@
 package edens.zac.portfolio.backend.services;
 
+import edens.zac.portfolio.backend.config.DiskImportRoots;
 import edens.zac.portfolio.backend.dao.ContentRepository;
 import edens.zac.portfolio.backend.dao.EquipmentRepository;
 import edens.zac.portfolio.backend.dao.LocationRepository;
@@ -62,6 +63,7 @@ public class ImageProcessingService {
   private final LocationRepository locationRepository;
   private final ImageMetadataExtractor imageMetadataExtractor;
   private final ContentValidator contentValidator;
+  private final DiskImportRoots diskImportRoots;
   private final String bucketName;
   private final String cloudfrontDomain;
 
@@ -73,6 +75,7 @@ public class ImageProcessingService {
       LocationRepository locationRepository,
       ImageMetadataExtractor imageMetadataExtractor,
       ContentValidator contentValidator,
+      DiskImportRoots diskImportRoots,
       @Value("${aws.portfolio.s3.bucket}") String bucketName,
       @Value("${cloudfront.domain}") String cloudfrontDomain) {
     this.s3Client = s3Client;
@@ -82,22 +85,17 @@ public class ImageProcessingService {
     this.locationRepository = locationRepository;
     this.imageMetadataExtractor = imageMetadataExtractor;
     this.contentValidator = contentValidator;
+    this.diskImportRoots = diskImportRoots;
     this.bucketName = bucketName;
     this.cloudfrontDomain = cloudfrontDomain;
   }
 
-  // S3 path constants for content type hierarchy:
-  // {ContentType}/{Quality}/{Year}/{Month}/{filename}
   private static final String PATH_IMAGE_FULL = "Image/Full";
   private static final String PATH_IMAGE_WEB = "Image/Web";
   private static final String PATH_GIF_FULL = "Gif/Full";
   private static final String PATH_GIF_WEB = "Gif/Web";
   private static final String PATH_GIF_THUMBNAIL = "Gif/Thumbnail";
   private static final String PATH_IMAGE_RAW = "Image/Raw";
-
-  // ============================================================================
-  // PUBLIC RECORDS
-  // ============================================================================
 
   /**
    * Data holder for image preparation results. Contains all data needed to save to DB, but does NOT
@@ -132,18 +130,10 @@ public class ImageProcessingService {
     SKIP
   }
 
-  // ============================================================================
-  // IMAGE UPLOAD PIPELINE
-  // ============================================================================
-
   /**
    * Prepare an image for upload: extract metadata, upload the original to S3, resize to 2500px on
    * the longest side, convert to WebP and upload that. This method does NO database calls and is
    * safe to run in parallel virtual threads.
-   *
-   * <p>The RAW upload is NOT done here. It is deferred to a background thread after the DB save;
-   * {@code rawFilePath} is carried through {@link PreparedImageData} so {@code ContentService} can
-   * schedule it.
    *
    * <p>The capture date used for dedupe falls back to {@code modifyDate} for film scans. The export
    * date is {@code now()}, because a {@link MultipartFile} carries no last-modified time and the
@@ -152,12 +142,10 @@ public class ImageProcessingService {
    * instead (see {@link #exportDateFromFile}).
    *
    * @param file The image file to process
-   * @param rawFilePath Optional absolute path to the RAW source file on local disk
    * @return PreparedImageData with S3 URLs and metadata, ready for DB save
    * @throws IOException If there's an error processing the file
    */
-  public PreparedImageData prepareImageForUpload(MultipartFile file, String rawFilePath)
-      throws IOException {
+  public PreparedImageData prepareImageForUpload(MultipartFile file) throws IOException {
     log.trace("Preparing image for upload: {}", file.getOriginalFilename());
 
     ImageMetadataExtractor.MetadataExtractionResult extraction =
@@ -229,7 +217,7 @@ public class ImageProcessingService {
         imageUrlOriginal,
         imageUrlWeb,
         null,
-        rawFilePath,
+        null,
         metadata,
         extraction.extractedTags(),
         extraction.extractedPeople(),
@@ -245,13 +233,22 @@ public class ImageProcessingService {
    * #prepareImageForUpload}, except the original is streamed from disk with no heap copy and the
    * export date comes from the file's mtime.
    *
-   * @param jpegPath Absolute path to the exported JPEG file on local disk
-   * @param rawFilePath Optional absolute path to the RAW source file
+   * <p>Both paths come from the request, so both must sit under a {@link DiskImportRoots} root;
+   * either one outside refuses the file before anything is read or uploaded.
+   *
+   * @param requestedJpegPath Absolute path to the exported JPEG file on local disk
+   * @param requestedRawPath Optional absolute path to the RAW source file
    * @return PreparedImageData with S3 URLs and metadata
    * @throws IOException If there's an error reading or processing the files
+   * @throws IllegalArgumentException If either path is outside the disk-import roots
    */
-  public PreparedImageData prepareImageFromDisk(Path jpegPath, String rawFilePath)
+  public PreparedImageData prepareImageFromDisk(String requestedJpegPath, String requestedRawPath)
       throws IOException {
+    Path jpegPath = diskImportRoots.resolve(requestedJpegPath);
+    final String rawFilePath =
+        requestedRawPath == null || requestedRawPath.isBlank()
+            ? null
+            : diskImportRoots.resolve(requestedRawPath).toString();
     log.trace("Preparing image from disk: {}", jpegPath.getFileName());
 
     ImageMetadataExtractor.MetadataExtractionResult extraction =
@@ -545,7 +542,8 @@ public class ImageProcessingService {
 
   /**
    * Upload a RAW file to S3 and update the database record with the URL. Designed to run in a
-   * background thread after the HTTP response has been sent.
+   * background thread after the HTTP response has been sent. A path outside the {@link
+   * DiskImportRoots} roots is logged and skipped.
    *
    * @param imageId The database ID of the image to update
    * @param rawFilePath Absolute path to the RAW file on local disk
@@ -555,25 +553,19 @@ public class ImageProcessingService {
   public void uploadRawAndUpdateDb(
       Long imageId, String rawFilePath, int imageYear, int imageMonth) {
     try {
-      Path rawPath = Path.of(rawFilePath);
-      if (!Files.exists(rawPath)) {
-        log.warn("RAW file not found, skipping background upload: {}", rawFilePath);
-        return;
-      }
+      Path rawPath = diskImportRoots.resolve(rawFilePath);
       String rawFilename = rawPath.getFileName().toString();
       String rawMimeType = detectMimeType(rawFilename);
       String imageUrlRaw =
           streamFileToS3(rawPath, rawFilename, rawMimeType, PATH_IMAGE_RAW, imageYear, imageMonth);
       contentRepository.updateImageRawUrl(imageId, imageUrlRaw);
       log.info("RAW uploaded: {} (image {})", rawFilename, imageId);
+    } catch (IllegalArgumentException e) {
+      log.warn("Skipping RAW upload for image {}: {}", imageId, e.getMessage());
     } catch (Exception e) {
       log.error("Background RAW upload failed for image {}: {}", imageId, e.getMessage(), e);
     }
   }
-
-  // ============================================================================
-  // GIF/MP4 PROCESSING
-  // ============================================================================
 
   /**
    * Process a GIF or MP4 file: validate, upload to S3, extract first frame as WebP thumbnail.
@@ -695,10 +687,6 @@ public class ImageProcessingService {
     }
   }
 
-  // ============================================================================
-  // S3 OPERATIONS
-  // ============================================================================
-
   /**
    * Upload bytes to S3 and return the CloudFront URL.
    *
@@ -783,7 +771,7 @@ public class ImageProcessingService {
   String contentHash(byte[] bytes) {
     try {
       byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
-      return HexFormat.of().formatHex(digest, 0, 6); // 6 bytes -> 12 hex chars
+      return HexFormat.of().formatHex(digest, 0, 6);
     } catch (NoSuchAlgorithmException e) {
       throw new RuntimeException("SHA-256 algorithm unavailable", e);
     }
@@ -876,10 +864,6 @@ public class ImageProcessingService {
     log.warn("URL does not match expected CloudFront format: {}", url);
     return null;
   }
-
-  // ============================================================================
-  // IMAGE TRANSFORMATION
-  // ============================================================================
 
   /**
    * Resize a BufferedImage to fit within the maximum dimension. If the image is already within the
@@ -1000,10 +984,6 @@ public class ImageProcessingService {
     return webpBytes;
   }
 
-  // ============================================================================
-  // FILE TYPE HELPERS
-  // ============================================================================
-
   private boolean isJpgFile(MultipartFile file) {
     String contentType = file.getContentType();
     String filename = file.getOriginalFilename();
@@ -1048,10 +1028,6 @@ public class ImageProcessingService {
     if (lower.endsWith(".webp")) return "image/webp";
     return "application/octet-stream";
   }
-
-  // ============================================================================
-  // GIF/MP4 HELPERS
-  // ============================================================================
 
   /**
    * Extract the first frame of an MP4/MOV video using ffmpeg.
@@ -1255,10 +1231,6 @@ public class ImageProcessingService {
     }
     return filename.replaceAll("[/\\\\]", "_");
   }
-
-  // ============================================================================
-  // CAMERA/LENS CREATION HELPERS
-  // ============================================================================
 
   /**
    * Create or find a camera entity. Generates a random UUID serial number if not provided. Checks
