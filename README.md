@@ -38,7 +38,7 @@ Exact versions live in [pom.xml](pom.xml).
 - **Users and access.** Users sign in with a password or a passkey. Admins invite users, assign roles, and grant roles access to collections. Collaborators can reorder and edit collections they can reach.
 - **Sharing.** Client galleries unlock with a password and a short-lived HMAC token. Users can create share links to collections, and share links can be emailed.
 - **Per-user data.** Signed-in users can save images, follow collections, mark selects, and override ratings.
-- **Downloads.** Single images and whole collections can be downloaded.
+- **Downloads.** Single images and whole collections can be downloaded by an admin, by a viewer with a CLIENT grant on a collection that holds the image, or by a visitor who unlocked every password-protected gallery that holds it.
 - **Contact messages.** A public, rate-limited contact form. Admins read and delete messages, and old ones are purged on a schedule.
 
 ---
@@ -144,6 +144,8 @@ Maven is not required. Use the included `./mvnw` wrapper.
 The API listens on `http://localhost:8080`.
 
 In the `dev` profile, `DevLocalAdminFilter` treats local callers as the bootstrap admin, so the admin UI works without signing in. Keep the port bound to localhost.
+
+The disk-import routes the Lightroom export plugin uses (`POST /api/admin/content/images/ingest` and `POST /api/admin/content/images/{collectionId}/from-disk`) exist only in the `dev` profile. They read files from paths in the request body, so prod does not map them and returns 404.
 
 ### Run with Docker
 
