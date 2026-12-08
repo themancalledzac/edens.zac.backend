@@ -27,9 +27,6 @@ resource "aws_s3_bucket_policy" "cloudfront_access" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
-      # Originals, RAW files and download ZIPs are served only by presigned S3 URL from the
-      # gated download routes. The CDN must not serve them. Web images and every Gif/* variant
-      # stay readable.
       {
         Sid    = "DenyCloudFrontOriginalsRawAndDownloads"
         Effect = "Deny"

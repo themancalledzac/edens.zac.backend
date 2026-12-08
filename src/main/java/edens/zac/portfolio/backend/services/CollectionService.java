@@ -477,9 +477,9 @@ public class CollectionService {
   /**
    * S6: linkage is a password-propagation trigger, symmetric with the role-grant waterfall. {@code
    * updateGalleryAccess} was the only writer, so a client gallery linked after the parent's
-   * password was set kept a null password -- and a null password means {@code isPasswordProtected}
-   * is false, content is never stripped, UNLISTED direct-slug access is permitted, and the download
-   * gate is skipped. Under a derived parent model, password-then-link is the routine ordering.
+   * password was set kept no password. Then {@link CollectionEntity#isPasswordProtected} is false,
+   * content is never stripped, and UNLISTED direct-slug access is permitted. Under a derived parent
+   * model, password-then-link is the routine ordering.
    *
    * <p>Deliberately independent of the link's {@code visible} flag: a hidden membership still makes
    * the child a gated gallery's descendant, and this direction only ever adds protection.
@@ -1068,8 +1068,8 @@ public class CollectionService {
    * role grants across both subtrees.
    *
    * <p>S6: same password-propagation trigger as {@link #linkCollectionToParent}. A client-gallery
-   * child linked under a passworded wrapper here would otherwise keep a null {@code
-   * gallery_password}, leaving {@code isPasswordProtected} false and the download gate skipped.
+   * child linked under a passworded wrapper here would otherwise keep no password, leaving {@link
+   * CollectionEntity#isPasswordProtected} false.
    *
    * @param parentCollection The collection being updated (parent collection)
    * @param collectionUpdates The collection update containing remove/prev/newValue operations

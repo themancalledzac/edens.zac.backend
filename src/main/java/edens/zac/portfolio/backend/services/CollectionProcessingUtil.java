@@ -778,12 +778,13 @@ public class CollectionProcessingUtil {
 
   /**
    * Clear the gallery password and recipient list when an update demotes a collection out of
-   * client-gallery status. The public read gate keys on {@code galleryPassword != null}, and {@link
-   * CollectionService#updateGalleryAccess} only *sets* a password on a collection that {@code
-   * isClient() || hasClientGalleryChildren(id)} -- so without this a demoted collection would keep
-   * an enforced password that only the D8 clear path could remove. Written through {@code
-   * saveGalleryAccess}, the sole owner of the password/recipients pair ({@link
-   * edens.zac.portfolio.backend.dao.CollectionRepository#save} deliberately omits them on UPDATE).
+   * client-gallery status. The public read gate keys on {@link
+   * CollectionEntity#isPasswordProtected}, and {@link CollectionService#updateGalleryAccess} only
+   * *sets* a password on a collection that {@code isClient() || hasClientGalleryChildren(id)} -- so
+   * without this a demoted collection would keep an enforced password that only the D8 clear path
+   * could remove. Written through {@code saveGalleryAccess}, the sole owner of the
+   * password/recipients pair ({@link edens.zac.portfolio.backend.dao.CollectionRepository#save}
+   * deliberately omits them on UPDATE).
    */
   private void clearGalleryAccessOnClientDemotion(
       CollectionEntity entity, boolean wasClient, boolean isClient) {

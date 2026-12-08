@@ -343,6 +343,21 @@ class DownloadAuthorizationIntegrationTest extends AbstractPostgresIntegrationTe
     }
 
     @Test
+    void clientGrantOnAWrapperOnly_cannotZipTheGallery_butCanDownloadTheImage() throws Exception {
+      String gallery = unique("dl-zip-wrapped-gallery");
+      Long image = seedImage();
+      link(seedCollection(gallery, "UNLISTED", null), image);
+      Long wrapper = seedCollection(unique("dl-zip-wrapper"), "LISTED", null);
+      link(wrapper, image);
+      signIn(seedUserWithGrant(wrapper, "CLIENT"), false);
+
+      mockMvc.perform(get(url(gallery))).andExpect(status().isUnauthorized());
+      mockMvc
+          .perform(get("/api/read/content/images/" + image + "/download?format=original"))
+          .andExpect(status().isFound());
+    }
+
+    @Test
     void selectingAHiddenImage_isNotFound() throws Exception {
       String slug = unique("dl-zip-hidden-pick");
       Long collection = seedCollection(slug, "UNLISTED", null);
