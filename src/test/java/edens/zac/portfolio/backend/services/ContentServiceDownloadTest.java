@@ -142,7 +142,7 @@ class ContentServiceDownloadTest {
 
       assertThatThrownBy(() -> service.resolveImageDownload(10L, "web"))
           .isInstanceOf(ResourceNotFoundException.class)
-          .hasMessageContaining("no resolvable S3 key");
+          .hasMessage("No downloadable file for image 10");
     }
 
     /**
@@ -161,7 +161,7 @@ class ContentServiceDownloadTest {
 
       assertThatThrownBy(() -> service.resolveImageDownload(10L, "web"))
           .isInstanceOf(ResourceNotFoundException.class)
-          .hasMessageContaining("no resolvable S3 key");
+          .hasMessage("No downloadable file for image 10");
     }
   }
 

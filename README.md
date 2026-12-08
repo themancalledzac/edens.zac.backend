@@ -38,7 +38,7 @@ Exact versions live in [pom.xml](pom.xml).
 - **Users and access.** Users sign in with a password or a passkey. Admins invite users, assign roles, and grant roles access to collections. Collaborators can reorder and edit collections they can reach.
 - **Sharing.** Client galleries unlock with a password and a short-lived HMAC token. Users can create share links to collections, and share links can be emailed.
 - **Per-user data.** Signed-in users can save images, follow collections, mark selects, and override ratings.
-- **Downloads.** Single images and whole collections can be downloaded.
+- **Downloads.** Single images and whole collections can be downloaded by an admin, by a viewer with a CLIENT grant on a collection that holds the image, or by a visitor who unlocked every password-protected gallery that holds it.
 - **Contact messages.** A public, rate-limited contact form. Admins read and delete messages, and old ones are purged on a schedule.
 
 ---
