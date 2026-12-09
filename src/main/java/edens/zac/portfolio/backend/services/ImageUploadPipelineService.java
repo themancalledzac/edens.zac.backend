@@ -15,7 +15,6 @@ import edens.zac.portfolio.backend.services.validator.ContentValidator;
 import edens.zac.portfolio.backend.types.CollectionVisibility;
 import jakarta.annotation.PreDestroy;
 import java.io.IOException;
-import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
@@ -124,14 +123,12 @@ public class ImageUploadPipelineService {
    * can send follow-up batches into the same collection.
    */
   public ImageUploadResult createCollectionWithImages(
-      CollectionRequests.Create createRequest,
-      List<MultipartFile> files,
-      Map<String, String> rawFilePathMap) {
+      CollectionRequests.Create createRequest, List<MultipartFile> files) {
     CollectionRequests.UpdateResponse collectionResponse =
         collectionService.createCollection(createRequest);
     Long newCollectionId = collectionResponse.collection().getId();
 
-    ImageUploadResult result = createImagesParallel(newCollectionId, files, rawFilePathMap);
+    ImageUploadResult result = createImagesParallel(newCollectionId, files);
 
     if (!result.successful().isEmpty()) {
       postUploadProcessing(newCollectionId, createRequest, result.successful());
@@ -200,18 +197,15 @@ public class ImageUploadPipelineService {
    *
    * <p>An upload permit is acquired first so concurrent upload requests cannot OOM the heap; if
    * another upload is in progress this request blocks until it finishes. Phase 1 does S3 I/O and
-   * CPU work only, no database calls, and RAW uploads are deferred to background threads after the
-   * response is sent. Phase 2 saves each image in its own transaction, via the
+   * CPU work only, no database calls. Phase 2 saves each image in its own transaction, via the
    * {@code @Transactional} repository methods, so one failure cannot cascade and kill the whole
    * batch.
    *
    * @param collectionId ID of the collection to add images to
    * @param files List of image files to upload
-   * @param rawFilePathMap Map of rendered filename to RAW file path
    * @return List of successfully created images
    */
-  public ImageUploadResult createImagesParallel(
-      Long collectionId, List<MultipartFile> files, Map<String, String> rawFilePathMap) {
+  public ImageUploadResult createImagesParallel(Long collectionId, List<MultipartFile> files) {
     log.info(
         "Creating {} images for collection {} with parallel processing (batch size: {})",
         files.size(),
@@ -238,12 +232,9 @@ public class ImageUploadPipelineService {
         List<CompletableFuture<PreparedImage>> futures =
             batch.stream()
                 .map(
-                    file -> {
-                      String rawPath =
-                          rawFilePathMap.getOrDefault(file.getOriginalFilename(), null);
-                      return CompletableFuture.supplyAsync(
-                          () -> prepareImageAsync(file, rawPath), imageProcessingExecutor);
-                    })
+                    file ->
+                        CompletableFuture.supplyAsync(
+                            () -> prepareImageAsync(file), imageProcessingExecutor))
                 .toList();
 
         for (int j = 0; j < futures.size(); j++) {
@@ -296,7 +287,7 @@ public class ImageUploadPipelineService {
       String jpegPath, String rawPath) throws IOException {
     acquireUploadPermit();
     try {
-      return imageProcessingService.prepareImageFromDisk(Path.of(jpegPath), rawPath);
+      return imageProcessingService.prepareImageFromDisk(jpegPath, rawPath);
     } finally {
       uploadSemaphore.release();
     }
@@ -654,14 +645,13 @@ public class ImageUploadPipelineService {
    * Prepare a single image asynchronously (S3 upload, resize, convert). This method runs in a
    * virtual thread and does NOT touch the database.
    *
-   * <p>Non-images and GIFs are skipped. The work is S3 upload, resize, WebP conversion and the
-   * optional RAW upload -- no database calls.
+   * <p>Non-images and GIFs are skipped. The work is S3 upload, resize and WebP conversion -- no
+   * database calls. A multipart upload never carries a RAW file.
    *
    * @param file The image file to process
-   * @param rawFilePath Optional path to the RAW file
    * @return Prepared image data, or null if processing failed
    */
-  private PreparedImage prepareImageAsync(MultipartFile file, String rawFilePath) {
+  private PreparedImage prepareImageAsync(MultipartFile file) {
     String filename = file.getOriginalFilename();
     try {
       log.trace("Preparing image: {}", filename);
@@ -674,7 +664,7 @@ public class ImageUploadPipelineService {
       }
 
       ImageProcessingService.PreparedImageData prepared =
-          imageProcessingService.prepareImageForUpload(file, rawFilePath);
+          imageProcessingService.prepareImageForUpload(file);
 
       return new PreparedImage(prepared, filename);
 
