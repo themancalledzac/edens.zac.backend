@@ -245,5 +245,15 @@ class CollectionAdminControllerTest {
                   .content("{\"password\":\"abc\",\"emails\":[\"a@example.com\"]}"))
           .andExpect(status().isBadRequest());
     }
+
+    @Test
+    void whitespaceOnlyPasswordReturns400() throws Exception {
+      mockMvc
+          .perform(
+              post("/api/admin/collections/42/gallery-access")
+                  .contentType(MediaType.APPLICATION_JSON)
+                  .content("{\"password\":\"    \\t \",\"emails\":[\"a@example.com\"]}"))
+          .andExpect(status().isBadRequest());
+    }
   }
 }

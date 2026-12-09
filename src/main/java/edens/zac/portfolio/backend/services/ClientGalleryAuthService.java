@@ -67,7 +67,7 @@ public class ClientGalleryAuthService {
             .orElseThrow(
                 () -> new ResourceNotFoundException("Collection not found with slug: " + slug));
 
-    if (collection.getGalleryPassword() == null) {
+    if (!collection.isPasswordProtected()) {
       return true;
     }
 
@@ -128,7 +128,7 @@ public class ClientGalleryAuthService {
       return false;
     }
 
-    if (optCollection.get().getGalleryPassword() == null) {
+    if (!optCollection.get().isPasswordProtected()) {
       return true;
     }
 
@@ -162,7 +162,7 @@ public class ClientGalleryAuthService {
    * @return URL-safe base64 fingerprint, or {@code null} when {@code password} is null/blank
    */
   public String passwordFingerprint(String password) {
-    if (password == null || password.isEmpty()) {
+    if (!CollectionEntity.isPasswordSet(password)) {
       return null;
     }
     return computeHmac("pwfp:" + password, accessTokenSecret);
@@ -193,7 +193,7 @@ public class ClientGalleryAuthService {
    * @return true if valid, fingerprint matches, and not expired
    */
   public boolean validatePasswordAccessToken(String password, String accessToken) {
-    if (password == null || password.isEmpty()) {
+    if (!CollectionEntity.isPasswordSet(password)) {
       return false;
     }
     if (accessToken == null || !accessToken.contains("|")) {

@@ -13,6 +13,7 @@ import java.net.URI;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -24,26 +25,16 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Authenticated download endpoints for client galleries. Instead of streaming bytes through the
- * response, these authorize the request and then <strong>302-redirect to a short-lived S3 presigned
- * URL</strong>, so the browser pulls the actual file straight from S3.
- *
- * <p>This is deliberate: the frontend runs on AWS Amplify Web Compute, whose Next.js BFF caps any
- * proxied HTTP response at 5.72 MB. A full-resolution image or a multi-image ZIP exceeds that and
- * is killed at the CloudFront/compute layer (the client-reported {@code 413 Content Too Large}).
- * The redirect body is a few hundred bytes — it passes the cap — and the presigned URL the browser
- * then follows hits S3 directly, which has no such limit. See {@link DownloadUrlService}.
- *
- * <p>Who may download is decided by {@link DownloadAccessService} for every image served.
- *
- * <p>Endpoints:
+ * Download routes. Each one checks the caller's right with {@link DownloadAccessService}, then
+ * 302-redirects to a short-lived S3 presigned URL, so the file never passes through this server or
+ * the CDN.
  *
  * <ul>
- *   <li>{@code GET /api/read/content/images/{id}/download?format=web|original} — single image
- *   <li>{@code GET /api/read/collections/{slug}/download?format=web|original} — ZIP of the
+ *   <li>{@code GET /api/read/content/images/{id}/download?format=web|original} -- one image
+ *   <li>{@code GET /api/read/collections/{slug}/download?format=web|original} -- ZIP of the
  *       collection
- *   <li>{@code GET /api/read/collections/{slug}/download?...&imageIds=1,2,3} — ZIP of the selected
- *       subset (a single selected image redirects straight to that image, no ZIP)
+ *   <li>{@code GET /api/read/collections/{slug}/download?...&imageIds=1,2,3} -- ZIP of the selected
+ *       images (one selected image redirects straight to that image)
  * </ul>
  */
 @Slf4j
@@ -69,7 +60,7 @@ public class ContentDownloadControllerProd {
       HttpServletRequest request) {
 
     if (!downloadAccessService.canDownloadImage(id, request)) {
-      log.warn("Unauthorized image download (id={})", id);
+      log.debug("Refused image download (id={})", id);
       return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
     }
 
@@ -81,15 +72,17 @@ public class ContentDownloadControllerProd {
   }
 
   /**
-   * Redirect to a presigned URL for a collection download: a ZIP of the collection, or -- when
-   * exactly one image resolves -- that image on its own.
+   * Redirect to a presigned URL for a collection download: a ZIP of the collection's visible
+   * images, or of the selected ones. When exactly one image resolves, redirect to that image
+   * instead.
    *
-   * <p>The slug passes the same visibility rule as the read path, every requested id must belong to
-   * the collection, and the caller needs a download right on every image served. A subset ZIP gets
-   * a {@code -selection-<count>} suffix so it does not share a name with the full ZIP.
+   * <p>The caller's right on the collection is checked before anything about its images is
+   * answered, so a caller without one gets {@code 401} whether an id is a member, a foreign id, or
+   * the collection is empty. The selection ZIP is named by the number of files it holds.
    *
-   * @return {@code 302} to the presigned URL, {@code 401} when any image is not downloadable, or
-   *     {@code 404} for a hidden slug, a foreign image id, or nothing to serve
+   * @return {@code 302} to the presigned URL; {@code 401} without a right on the collection or on
+   *     any image served; {@code 404} for a hidden slug, a selected id that is not a visible
+   *     member, or nothing to serve
    * @throws IOException when building or uploading the ZIP fails
    */
   @GetMapping("/collections/{slug}/download")
@@ -101,28 +94,35 @@ public class ContentDownloadControllerProd {
       throws IOException {
 
     CollectionEntity collection = collectionService.findViewableEntityBySlug(slug);
-    List<Long> memberIds =
-        contentService.findImagesForCollection(collection.getId()).stream()
-            .map(ContentImageEntity::getId)
-            .toList();
+    if (!downloadAccessService.canDownloadCollection(collection, request)) {
+      log.debug("Refused collection download (slug={})", slug);
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
 
+    List<ContentImageEntity> served = contentService.findImagesForCollection(collection.getId());
     boolean isSubset = imageIds != null && !imageIds.isEmpty();
-    Set<Long> served = new HashSet<>(isSubset ? imageIds : memberIds);
-    if (isSubset && !memberIds.containsAll(served)) {
-      log.warn("Collection download asked for images outside the collection (slug={})", slug);
-      return ResponseEntity.notFound().build();
+    if (isSubset) {
+      Set<Long> wanted = new HashSet<>(imageIds);
+      Set<Long> memberIds =
+          served.stream().map(ContentImageEntity::getId).collect(Collectors.toSet());
+      if (!memberIds.containsAll(wanted)) {
+        log.debug("Collection download asked for images outside the collection (slug={})", slug);
+        return ResponseEntity.notFound().build();
+      }
+      served = served.stream().filter(image -> wanted.contains(image.getId())).toList();
     }
     if (served.isEmpty()) {
       return ResponseEntity.notFound().build();
     }
-    if (!downloadAccessService.canDownloadImages(served, request)) {
-      log.warn("Unauthorized collection download (slug={})", slug);
+    Set<Long> servedIds =
+        served.stream().map(ContentImageEntity::getId).collect(Collectors.toSet());
+    if (!downloadAccessService.canDownloadImages(servedIds, request)) {
+      log.debug("Refused collection download of some images (slug={})", slug);
       return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
     }
 
     List<DownloadResolution> entries =
-        contentService.resolveCollectionDownloadEntries(collection.getId(), format, imageIds);
-
+        contentService.resolveCollectionDownloadEntries(served, format);
     if (entries.isEmpty()) {
       return ResponseEntity.notFound().build();
     }
@@ -135,7 +135,7 @@ public class ContentDownloadControllerProd {
       String zipName =
           contentService.collectionZipFilename(collection.getSlug(), collection.getId());
       if (isSubset) {
-        zipName = zipName.replaceFirst("\\.zip$", "-selection-" + imageIds.size() + ".zip");
+        zipName = zipName.replaceFirst("\\.zip$", "-selection-" + entries.size() + ".zip");
       }
       url = downloadUrlService.zipToS3AndPresign(entries, zipName);
     }

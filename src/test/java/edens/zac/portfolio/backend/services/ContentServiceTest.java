@@ -276,16 +276,12 @@ class ContentServiceTest {
         null,
         null,
         null,
-        null,
         List.of());
   }
 
   @Test
   @DisplayName("linkContentToCollection inspects nothing about the target beyond its existence")
   void linkContentToCollection_anyExistingCollection_isPersisted() {
-    // Scope: this pins the EXISTENCE check only. It cannot pin Rule B -- parent-ness is derived
-    // from the collection_content join and collectionRepository is a mock here, so no builder-built
-    // fixture is a wrapper. RuleBMixedContentIntegrationTest is the real pin.
     CollectionEntity target =
         CollectionEntity.builder().id(1L).slug("target").title("Target").build();
     when(collectionRepository.findById(1L)).thenReturn(Optional.of(target));
@@ -343,13 +339,8 @@ class ContentServiceTest {
     assertThat(result.get("errors")).isEqualTo(List.of("Content not found: 999"));
   }
 
-  // ============== createTextContent format type ==============
-
   @Test
   void createTextContent_storesTheLowercaseWireValueNotTheEnumName() {
-    // TextFormType serializes getValue() ("markdown") and every read path hands format_type
-    // straight to the client, but this path stored name() ("MARKDOWN"). V57 folds the rows that
-    // were already written that way.
     var request =
         new ContentRequests.CreateTextContent(
             5L, "Title", null, "  some body  ", TextFormType.MARKDOWN);

@@ -104,7 +104,6 @@ public class AdminHomeService {
   private static ContentModels.Image urlOnlyCoverImage(String url) {
     return new ContentModels.Image(
         null, null, null, null, null, null, url, null, null, null, null, null, null, null, null,
-        null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-        null);
+        null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
   }
 }

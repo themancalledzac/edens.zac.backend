@@ -20,14 +20,28 @@ resource "aws_cloudfront_origin_access_control" "portfolio" {
   signing_protocol                  = "sigv4"
 }
 
-# Bucket policy granting CloudFront OAC read access to S3, except db-backups/*. Database dumps
-# used to be copied under that prefix; the deny keeps any left there off the public CDN.
+# Bucket policy granting CloudFront OAC read access to S3, except originals (Image/Full/*,
+# Image/Raw/*), downloads-tmp/* and db-backups/*. Database dumps used to be copied under
+# db-backups/; the deny keeps any left there off the public CDN.
 resource "aws_s3_bucket_policy" "cloudfront_access" {
   bucket = aws_s3_bucket.portfolio.id
 
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
+      {
+        Sid    = "DenyCloudFrontOriginalsRawAndDownloads"
+        Effect = "Deny"
+        Principal = {
+          Service = "cloudfront.amazonaws.com"
+        }
+        Action = "s3:GetObject"
+        Resource = [
+          "${aws_s3_bucket.portfolio.arn}/Image/Full/*",
+          "${aws_s3_bucket.portfolio.arn}/Image/Raw/*",
+          "${aws_s3_bucket.portfolio.arn}/downloads-tmp/*",
+        ]
+      },
       {
         Sid    = "AllowCloudFrontServicePrincipal"
         Effect = "Allow"

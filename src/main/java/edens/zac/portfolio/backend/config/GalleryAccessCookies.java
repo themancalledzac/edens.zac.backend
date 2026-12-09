@@ -1,5 +1,6 @@
 package edens.zac.portfolio.backend.config;
 
+import edens.zac.portfolio.backend.entity.CollectionEntity;
 import edens.zac.portfolio.backend.services.ClientGalleryAuthService;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -108,7 +109,7 @@ public final class GalleryAccessCookies {
    */
   public static boolean hasValidAccess(
       HttpServletRequest request, String slug, String password, ClientGalleryAuthService auth) {
-    if (password == null || password.isEmpty()) {
+    if (!CollectionEntity.isPasswordSet(password)) {
       return true;
     }
     if (auth.validateAccessToken(slug, readCookie(request, cookieName(slug)))) {

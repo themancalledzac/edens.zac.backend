@@ -114,7 +114,7 @@ public class TagService {
 
     List<CollectionEntity> memberCollections = tagRepository.findCollectionsByTagId(tagId, scope);
     for (CollectionEntity member : memberCollections) {
-      if (!includeHidden && member.getGalleryPassword() != null) {
+      if (!includeHidden && member.isPasswordProtected()) {
         continue;
       }
       collectionService.linkCollectionToParent(collectionId, member.getId());

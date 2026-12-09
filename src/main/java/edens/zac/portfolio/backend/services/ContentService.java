@@ -30,7 +30,6 @@ import edens.zac.portfolio.backend.services.validator.ContentImageUpdateValidato
 import edens.zac.portfolio.backend.services.validator.ContentValidator;
 import edens.zac.portfolio.backend.types.ContentType;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -719,11 +718,8 @@ public class ContentService {
   }
 
   /**
-   * Find all images that belong to a collection, in the collection's display order.
-   *
-   * <p>Walks the {@code collection_content} join table for the collection, filters to entries whose
-   * underlying content row is an IMAGE, and returns the image entities in {@code order_index}
-   * order. Used by the per-collection ZIP download to assemble the archive.
+   * The collection's visible images in display order. A membership marked {@code visible = false}
+   * is left out. Used by the collection download route.
    */
   @Transactional(readOnly = true)
   public List<ContentImageEntity> findImagesForCollection(Long collectionId) {
@@ -733,8 +729,13 @@ public class ContentService {
     if (joinEntries.isEmpty()) {
       return List.of();
     }
+    joinEntries =
+        joinEntries.stream().filter(entry -> Boolean.TRUE.equals(entry.getVisible())).toList();
     List<Long> contentIds =
         joinEntries.stream().map(CollectionContentEntity::getContentId).distinct().toList();
+    if (contentIds.isEmpty()) {
+      return List.of();
+    }
     List<ContentImageEntity> images = contentRepository.findImagesByIds(contentIds);
     Map<Long, ContentImageEntity> imagesById =
         images.stream().collect(Collectors.toMap(ContentImageEntity::getId, img -> img));
@@ -785,30 +786,16 @@ public class ContentService {
   }
 
   /**
-   * Resolve the per-image download targets for a collection ZIP, optionally restricted to a subset
-   * of image ids. When {@code imageIds} is {@code null} or empty the whole collection is resolved;
-   * otherwise the collection's images are filtered to those whose id is in {@code imageIds},
-   * preserving collection display order. An id that does not belong to this collection is dropped;
-   * the controller refuses such a request before it gets here.
+   * Resolve the download target of each image for a collection ZIP, in the order given. For {@code
+   * format=original} an image with no stored original falls back to its web file, so the ZIP is
+   * always complete. An image whose URL has no S3 key is skipped with a WARN log.
    *
-   * <p>Format resolution semantics are unchanged: for {@code format=original}, prefers {@code
-   * imageUrlOriginal} per image but transparently falls back to {@code imageUrlWeb} (and the {@code
-   * .webp} extension) when an original is not stored, so the ZIP is always complete. Images whose
-   * configured CloudFront URL cannot be parsed into an S3 key are skipped with a WARN log.
-   *
-   * <p>Throws {@link IllegalArgumentException} for unsupported formats.
+   * @throws IllegalArgumentException for an unsupported format
    */
-  @Transactional(readOnly = true)
   public List<DownloadResolution> resolveCollectionDownloadEntries(
-      Long collectionId, String format, Collection<Long> imageIds) {
+      List<ContentImageEntity> images, String format) {
     requireSupportedFormat(format);
     boolean isOriginal = FORMAT_ORIGINAL.equalsIgnoreCase(format);
-    List<ContentImageEntity> images = findImagesForCollection(collectionId);
-
-    if (imageIds != null && !imageIds.isEmpty()) {
-      Set<Long> wanted = new HashSet<>(imageIds);
-      images = images.stream().filter(img -> wanted.contains(img.getId())).toList();
-    }
 
     List<DownloadResolution> resolutions = new ArrayList<>(images.size());
     for (ContentImageEntity image : images) {
@@ -822,10 +809,7 @@ public class ContentService {
           extension = ".jpg";
           contentType = "image/jpeg";
         } else {
-          log.warn(
-              "No original for image {} in ZIP (collectionId={}); using web version",
-              image.getId(),
-              collectionId);
+          log.warn("No original for image {} in ZIP; using web version", image.getId());
         }
       }
       String s3Key = extractS3Key(url);

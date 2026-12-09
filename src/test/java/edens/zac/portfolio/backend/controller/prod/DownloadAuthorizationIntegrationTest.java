@@ -1,6 +1,9 @@
 package edens.zac.portfolio.backend.controller.prod;
 
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import edens.zac.portfolio.backend.AbstractPostgresIntegrationTest;
@@ -81,11 +84,16 @@ class DownloadAuthorizationIntegrationTest extends AbstractPostgresIntegrationTe
   }
 
   private void link(Long collectionId, Long contentId) {
+    link(collectionId, contentId, true);
+  }
+
+  private void link(Long collectionId, Long contentId, boolean visible) {
     jdbc.update(
         "INSERT INTO collection_content (collection_id, content_id, order_index, visible)"
-            + " VALUES (?, ?, 0, true)",
+            + " VALUES (?, ?, 0, ?)",
         collectionId,
-        contentId);
+        contentId,
+        visible);
   }
 
   private Long seedUserWithGrant(Long collectionId, String level) {
@@ -219,6 +227,27 @@ class DownloadAuthorizationIntegrationTest extends AbstractPostgresIntegrationTe
           .perform(get(url(image)).cookie(galleryCookie(unlocked, "sunshine")))
           .andExpect(status().isUnauthorized());
     }
+
+    @Test
+    void whitespacePasswordGallery_cookieHolderDownloads() throws Exception {
+      Long image = seedImage();
+      String slug = unique("dl-blank-pw");
+      link(seedCollection(slug, "UNLISTED", "    "), image);
+
+      mockMvc
+          .perform(get(url(image)).cookie(galleryCookie(slug, "    ")))
+          .andExpect(status().isFound());
+    }
+
+    @Test
+    void hiddenMembership_grantsNothing() throws Exception {
+      Long image = seedImage();
+      Long collection = seedCollection(unique("dl-hidden-link"), "UNLISTED", null);
+      link(collection, image, false);
+      signIn(seedUserWithGrant(collection, "CLIENT"), false);
+
+      mockMvc.perform(get(url(image))).andExpect(status().isUnauthorized());
+    }
   }
 
   @Nested
@@ -279,6 +308,64 @@ class DownloadAuthorizationIntegrationTest extends AbstractPostgresIntegrationTe
       mockMvc
           .perform(get(url(slug) + "&imageIds=" + image).cookie(galleryCookie(slug, "sunshine")))
           .andExpect(status().isFound());
+    }
+
+    @Test
+    void anonymous_protectedGallery_memberForeignAndEmpty_allGet401() throws Exception {
+      String slug = unique("dl-zip-oracle");
+      Long member = seedImage();
+      link(seedCollection(slug, "UNLISTED", "sunshine"), member);
+      Long foreign = seedImage();
+      link(seedCollection(unique("dl-zip-oracle-other"), "LISTED", null), foreign);
+      String empty = unique("dl-zip-oracle-empty");
+      seedCollection(empty, "UNLISTED", "sunshine");
+
+      mockMvc.perform(get(url(slug) + "&imageIds=" + member)).andExpect(status().isUnauthorized());
+      mockMvc.perform(get(url(slug) + "&imageIds=" + foreign)).andExpect(status().isUnauthorized());
+      mockMvc.perform(get(url(empty))).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void wholeCollection_leavesHiddenImagesOut() throws Exception {
+      String slug = unique("dl-zip-hidden-link");
+      Long collection = seedCollection(slug, "UNLISTED", null);
+      Long shown = seedImage();
+      Long hidden = seedImage();
+      link(collection, shown);
+      link(collection, hidden, false);
+      signIn(seedUserWithGrant(collection, "CLIENT"), false);
+
+      mockMvc
+          .perform(get(url(slug)))
+          .andExpect(status().isFound())
+          .andExpect(header().string("Location", containsString("dl-" + shown + ".webp")))
+          .andExpect(header().string("Location", not(containsString("dl-" + hidden + "."))));
+    }
+
+    @Test
+    void clientGrantOnAWrapperOnly_cannotZipTheGallery_butCanDownloadTheImage() throws Exception {
+      String gallery = unique("dl-zip-wrapped-gallery");
+      Long image = seedImage();
+      link(seedCollection(gallery, "UNLISTED", null), image);
+      Long wrapper = seedCollection(unique("dl-zip-wrapper"), "LISTED", null);
+      link(wrapper, image);
+      signIn(seedUserWithGrant(wrapper, "CLIENT"), false);
+
+      mockMvc.perform(get(url(gallery))).andExpect(status().isUnauthorized());
+      mockMvc
+          .perform(get("/api/read/content/images/" + image + "/download?format=original"))
+          .andExpect(status().isFound());
+    }
+
+    @Test
+    void selectingAHiddenImage_isNotFound() throws Exception {
+      String slug = unique("dl-zip-hidden-pick");
+      Long collection = seedCollection(slug, "UNLISTED", null);
+      Long hidden = seedImage();
+      link(collection, hidden, false);
+      signIn(seedUserWithGrant(collection, "CLIENT"), false);
+
+      mockMvc.perform(get(url(slug) + "&imageIds=" + hidden)).andExpect(status().isNotFound());
     }
   }
 }

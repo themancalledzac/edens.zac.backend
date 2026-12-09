@@ -1452,7 +1452,6 @@ class AdminUserControllerTest {
           null,
           null,
           null,
-          null,
           List.of(),
           null,
           List.of(),

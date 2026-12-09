@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import edens.zac.portfolio.backend.dao.CollectionRepository;
 import edens.zac.portfolio.backend.dao.ContentRepository;
 import edens.zac.portfolio.backend.dao.LocationRepository;
@@ -52,8 +53,6 @@ public class ContentModelConverterTest {
 
   @BeforeEach
   void setUp() {
-    // Mock tagRepository.findContentTags() to return empty lists for all content IDs
-    // Using lenient() because not all tests use this mock
     lenient()
         .when(tagRepository.findContentTags(anyLong()))
         .thenReturn(java.util.Collections.emptyList());
@@ -61,18 +60,14 @@ public class ContentModelConverterTest {
 
   @Test
   void convertImageModel() {
-    // Arrange
     ContentImageEntity entity = createContentImageEntity();
-    // Mock location lookup via batch method
     LocationEntity locationEntity =
         LocationEntity.builder().id(1L).locationName("Test Location").build();
     when(locationRepository.findLocationsByContentIds(List.of(1L)))
         .thenReturn(Map.of(1L, List.of(locationEntity)));
 
-    // Act
     ContentModel result = contentModelConverter.convertRegularContentEntityToModel(entity);
 
-    // Assert
     assertInstanceOf(ContentModels.Image.class, result);
     ContentModels.Image imageModel = (ContentModels.Image) result;
     assertEquals(entity.getId(), imageModel.id());
@@ -98,14 +93,28 @@ public class ContentModelConverterTest {
   }
 
   @Test
+  void convertImageModel_neverPublishesTheRawFileUrl() throws Exception {
+    ContentImageEntity entity = createContentImageEntity();
+    entity.setImageUrlRaw("https://cdn.example.com/Image/Raw/2026/12/DSC_0001.NEF");
+    entity.setImageUrlOriginal("https://cdn.example.com/Image/Full/2026/12/DSC_0001.jpg");
+    when(locationRepository.findLocationsByContentIds(List.of(1L))).thenReturn(Map.of());
+
+    ContentModel result = contentModelConverter.convertRegularContentEntityToModel(entity);
+    ObjectMapper mapper = new ObjectMapper();
+    mapper.findAndRegisterModules();
+    String json = mapper.writeValueAsString(result);
+
+    assertFalse(json.contains("imageUrlRaw"), json);
+    assertFalse(json.contains("Image/Raw/"), json);
+    assertFalse(json.contains("Image/Full/"), json);
+  }
+
+  @Test
   void convertModel() {
-    // Arrange
     ContentTextEntity entity = createTextContentEntity();
 
-    // Act
     ContentModel result = contentModelConverter.convertRegularContentEntityToModel(entity);
 
-    // Assert
     assertInstanceOf(ContentModels.Text.class, result);
     ContentModels.Text textModel = (ContentModels.Text) result;
     assertEquals(entity.getId(), textModel.id());
@@ -116,13 +125,10 @@ public class ContentModelConverterTest {
 
   @Test
   void convertGifModel() {
-    // Arrange
     ContentGifEntity entity = createContentGifEntity();
 
-    // Act
     ContentModel result = contentModelConverter.convertRegularContentEntityToModel(entity);
 
-    // Assert
     assertInstanceOf(ContentModels.Gif.class, result);
     ContentModels.Gif gifModel = (ContentModels.Gif) result;
     assertEquals(entity.getId(), gifModel.id());
@@ -138,11 +144,9 @@ public class ContentModelConverterTest {
 
   @Test
   void convertEntityToModel_withUnknownBlockType_shouldThrowException() {
-    // Arrange
     ContentEntity entity = mock(ContentEntity.class);
     when(entity.getContentType()).thenReturn(null);
 
-    // Act & Assert
     Exception exception =
         assertThrows(
             IllegalArgumentException.class,
@@ -155,9 +159,6 @@ public class ContentModelConverterTest {
   @Test
   @DisplayName("convertEntityToModel reads the content row once, with no second typed fetch")
   void convertEntityToModel_textBlock_doesNotRefetchTypedRow() {
-    // Restoring the per-type switch reddens this. findAllByIds already returns the typed
-    // subclass, so a re-fetch through findTextById is a second query for the same row -- and
-    // with the repository mocked it would come back empty and turn the model null.
     ContentTextEntity text = createTextContentEntity();
     CollectionContentEntity joinEntry = new CollectionContentEntity();
     joinEntry.setId(500L);
@@ -180,9 +181,6 @@ public class ContentModelConverterTest {
   @Test
   @DisplayName("convertEntityToModel uses the pre-fetched collection block without re-fetching")
   void convertEntityToModel_collectionBlock_doesNotRefetchTypedRow() {
-    // The COLLECTION branch is the one that has to stay a ContentCollectionEntity: if the
-    // pre-fetched entity were not the typed subclass, convertBulkLoadedContentToModel logs and
-    // returns null. Restoring findCollectionContentById reddens this the same way.
     CollectionEntity referenced = new CollectionEntity();
     referenced.setId(42L);
     referenced.setTitle("Smith Wedding");
@@ -213,7 +211,6 @@ public class ContentModelConverterTest {
   @Test
   @DisplayName("cameraEntityToCameraModel propagates isFilm and defaultFilmFormat for film cameras")
   void cameraEntityToCameraModel_filmCamera_propagatesFilmFields() {
-    // Arrange
     ContentCameraEntity filmCamera =
         ContentCameraEntity.builder()
             .id(10L)
@@ -222,10 +219,8 @@ public class ContentModelConverterTest {
             .defaultFilmFormat(FilmFormat.MM_120)
             .build();
 
-    // Act
     Records.Camera result = ContentModelConverter.cameraEntityToCameraModel(filmCamera);
 
-    // Assert
     assertEquals(10L, result.id());
     assertEquals("Hasselblad 500cm", result.name());
     assertTrue(result.isFilm());
@@ -235,48 +230,36 @@ public class ContentModelConverterTest {
   @Test
   @DisplayName("cameraEntityToCameraModel defaults isFilm to false for digital cameras")
   void cameraEntityToCameraModel_digitalCamera_defaultsFilmFieldsCorrectly() {
-    // Arrange
     ContentCameraEntity digitalCamera =
         ContentCameraEntity.builder().id(20L).cameraName("Canon EOS R5").build();
 
-    // Act
     Records.Camera result = ContentModelConverter.cameraEntityToCameraModel(digitalCamera);
 
-    // Assert
     assertEquals(20L, result.id());
     assertEquals("Canon EOS R5", result.name());
     assertFalse(result.isFilm());
     assertNull(result.defaultFilmFormat());
   }
 
-  // =============================================================================
-  // Tests for batchConvertImageEntitiesToModels
-  // =============================================================================
-
   @Test
   void batchConvertImageEntitiesToModels_emptyList_returnsEmptyList() {
-    // Act
     List<ContentModels.Image> result =
         contentModelConverter.batchConvertImageEntitiesToModels(List.of());
 
-    // Assert
     assertTrue(result.isEmpty());
     verifyNoInteractions(tagRepository, personRepository, locationRepository);
   }
 
   @Test
   void batchConvertImageEntitiesToModels_nullList_returnsEmptyList() {
-    // Act
     List<ContentModels.Image> result =
         contentModelConverter.batchConvertImageEntitiesToModels(null);
 
-    // Assert
     assertTrue(result.isEmpty());
   }
 
   @Test
   void batchConvertImageEntitiesToModels_multipleEntities_batchLoadsRelatedData() {
-    // Arrange
     ContentImageEntity entity1 = createContentImageEntity();
     entity1.setId(10L);
     entity1.setTitle("Image One");
@@ -306,11 +289,9 @@ public class ContentModelConverterTest {
     when(locationRepository.findLocationsByContentIds(contentIds))
         .thenReturn(Map.of(10L, List.of(loc100), 20L, List.of(loc200)));
 
-    // Act
     List<ContentModels.Image> result =
         contentModelConverter.batchConvertImageEntitiesToModels(List.of(entity1, entity2));
 
-    // Assert
     assertEquals(2, result.size());
 
     ContentModels.Image model1 = result.get(0);
@@ -332,32 +313,24 @@ public class ContentModelConverterTest {
     assertEquals("portrait", model2.tags().get(0).name());
     assertTrue(model2.people().isEmpty());
 
-    // Verify batch queries were used (one call each, not per-entity)
     verify(tagRepository).findTagsByContentIds(contentIds);
     verify(personRepository).findPeopleByContentIds(contentIds);
     verify(locationRepository).findLocationsByContentIds(contentIds);
   }
 
-  // =============================================================================
-  // Tests for buildImageModelWithBatchData
-  // =============================================================================
-
   @Test
   void buildImageModelWithBatchData_nullEntity_returnsNull() {
-    // Act
     ContentModels.Image result =
         contentModelConverter.buildImageModelWithBatchData(
             null, null, null, Map.of(), Map.of(), Map.of());
 
-    // Assert
     assertNull(result);
   }
 
   @Test
   void buildImageModelWithBatchData_withOrderIndexAndVisible_populatesFields() {
-    // Arrange
     ContentImageEntity entity = createContentImageEntity();
-    entity.setLocations(Set.of()); // no locations
+    entity.setLocations(Set.of());
 
     TagEntity tag = new TagEntity("nature");
     tag.setId(1L);
@@ -367,12 +340,10 @@ public class ContentModelConverterTest {
     Map<Long, List<TagEntity>> tagMap = Map.of(entity.getId(), List.of(tag));
     Map<Long, List<ContentPersonEntity>> peopleMap = Map.of(entity.getId(), List.of(person));
 
-    // Act
     ContentModels.Image result =
         contentModelConverter.buildImageModelWithBatchData(
             entity, 3, true, tagMap, peopleMap, Map.of());
 
-    // Assert
     assertEquals(3, result.orderIndex());
     assertEquals(true, result.visible());
     assertTrue(result.locations().isEmpty());
@@ -384,23 +355,18 @@ public class ContentModelConverterTest {
 
   @Test
   void buildImageModelWithBatchData_noMatchingRelatedData_returnsEmptyCollections() {
-    // Arrange
     ContentImageEntity entity = createContentImageEntity();
     entity.setId(99L);
     entity.setLocations(Set.of());
 
-    // Act - maps don't contain entity's ID
     ContentModels.Image result =
         contentModelConverter.buildImageModelWithBatchData(
             entity, null, null, Map.of(), Map.of(), Map.of());
 
-    // Assert
     assertTrue(result.tags().isEmpty());
     assertTrue(result.people().isEmpty());
     assertTrue(result.locations().isEmpty());
   }
-
-  // Helper methods to create test entities
 
   private ContentImageEntity createContentImageEntity() {
     ContentImageEntity entity = new ContentImageEntity();
@@ -444,9 +410,6 @@ public class ContentModelConverterTest {
   @DisplayName(
       "Batch collection block carries isPasswordProtected from the hydrated referenced row")
   void buildCollectionModelWithBatchData_reportsPasswordProtection() {
-    // Stripping the gallery_password read from buildCollectionRecord reddens this. The stub the
-    // content row mapper builds carries only an id, so the flag has to come from the pre-fetched
-    // map -- reading it off contentEntity.getReferencedCollection() would report false here.
     CollectionEntity stub = new CollectionEntity();
     stub.setId(30L);
 

@@ -167,9 +167,10 @@ class ContentDownloadControllerProdTest {
     @Test
     void multipleImages_buildsZipAndRedirects() throws Exception {
       when(collectionService.findViewableEntityBySlug("smith-wedding")).thenReturn(gallery());
+      when(downloadAccessService.canDownloadCollection(any(), any())).thenReturn(true);
       when(contentService.findImagesForCollection(1L)).thenReturn(images(1L, 2L));
       when(downloadAccessService.canDownloadImages(anyCollection(), any())).thenReturn(true);
-      when(contentService.resolveCollectionDownloadEntries(1L, "web", null))
+      when(contentService.resolveCollectionDownloadEntries(any(), eq("web")))
           .thenReturn(List.of(webResolution("first.webp"), webResolution("second.webp")));
       when(contentService.collectionZipFilename("smith-wedding", 1L))
           .thenReturn("smith-wedding-1.zip");
@@ -186,6 +187,7 @@ class ContentDownloadControllerProdTest {
     @SuppressWarnings("unchecked")
     void wholeCollection_checksEveryMemberImage() throws Exception {
       when(collectionService.findViewableEntityBySlug("smith-wedding")).thenReturn(gallery());
+      when(downloadAccessService.canDownloadCollection(any(), any())).thenReturn(true);
       when(contentService.findImagesForCollection(1L)).thenReturn(images(1L, 2L, 3L));
       when(downloadAccessService.canDownloadImages(anyCollection(), any())).thenReturn(false);
 
@@ -196,7 +198,7 @@ class ContentDownloadControllerProdTest {
       ArgumentCaptor<Collection<Long>> captor = ArgumentCaptor.forClass(Collection.class);
       verify(downloadAccessService).canDownloadImages(captor.capture(), any());
       assertThat(captor.getValue()).containsExactlyInAnyOrder(1L, 2L, 3L);
-      verify(contentService, never()).resolveCollectionDownloadEntries(any(), any(), any());
+      verify(contentService, never()).resolveCollectionDownloadEntries(any(), any());
       verify(downloadUrlService, never()).zipToS3AndPresign(any(), any());
       verify(downloadUrlService, never()).presignObject(any(), any(), any());
     }
@@ -204,9 +206,10 @@ class ContentDownloadControllerProdTest {
     @Test
     void singleImage_skipsZipAndRedirectsToImage() throws Exception {
       when(collectionService.findViewableEntityBySlug("smith-wedding")).thenReturn(gallery());
+      when(downloadAccessService.canDownloadCollection(any(), any())).thenReturn(true);
       when(contentService.findImagesForCollection(1L)).thenReturn(images(1583L, 1584L));
       when(downloadAccessService.canDownloadImages(anyCollection(), any())).thenReturn(true);
-      when(contentService.resolveCollectionDownloadEntries(eq(1L), eq("original"), any()))
+      when(contentService.resolveCollectionDownloadEntries(any(), eq("original")))
           .thenReturn(List.of(jpegResolution("only.jpg")));
       when(downloadUrlService.presignObject(
               "Image/Original/2025/01/only.jpg", "image/jpeg", "only.jpg"))
@@ -224,8 +227,9 @@ class ContentDownloadControllerProdTest {
     }
 
     @Test
-    void imageIdOutsideTheCollection_returns404_beforeTheAccessCheck() throws Exception {
+    void imageIdOutsideTheCollection_returns404_beforeThePerImageCheck() throws Exception {
       when(collectionService.findViewableEntityBySlug("smith-wedding")).thenReturn(gallery());
+      when(downloadAccessService.canDownloadCollection(any(), any())).thenReturn(true);
       when(contentService.findImagesForCollection(1L)).thenReturn(images(1L, 2L));
 
       mockMvc
@@ -233,7 +237,41 @@ class ContentDownloadControllerProdTest {
           .andExpect(status().isNotFound());
 
       verify(downloadAccessService, never()).canDownloadImages(any(), any());
-      verify(contentService, never()).resolveCollectionDownloadEntries(any(), any(), any());
+      verify(contentService, never()).resolveCollectionDownloadEntries(any(), any());
+    }
+
+    @Test
+    void noRightOnTheCollection_returns401_beforeLoadingItsImages() throws Exception {
+      when(collectionService.findViewableEntityBySlug("smith-wedding")).thenReturn(gallery());
+      when(downloadAccessService.canDownloadCollection(any(), any())).thenReturn(false);
+
+      mockMvc
+          .perform(get("/api/read/collections/smith-wedding/download").param("imageIds", "1", "99"))
+          .andExpect(status().isUnauthorized());
+
+      verify(contentService, never()).findImagesForCollection(any());
+      verify(downloadAccessService, never()).canDownloadImages(any(), any());
+    }
+
+    @Test
+    void duplicateIds_selectionNameCountsFilesServed() throws Exception {
+      when(collectionService.findViewableEntityBySlug("smith-wedding")).thenReturn(gallery());
+      when(downloadAccessService.canDownloadCollection(any(), any())).thenReturn(true);
+      when(contentService.findImagesForCollection(1L)).thenReturn(images(5L, 6L, 7L));
+      when(downloadAccessService.canDownloadImages(anyCollection(), any())).thenReturn(true);
+      when(contentService.resolveCollectionDownloadEntries(any(), eq("web")))
+          .thenReturn(List.of(webResolution("five.webp"), webResolution("six.webp")));
+      when(contentService.collectionZipFilename("smith-wedding", 1L))
+          .thenReturn("smith-wedding-1.zip");
+      when(downloadUrlService.zipToS3AndPresign(any(), any())).thenReturn(ZIP_PRESIGNED);
+
+      mockMvc
+          .perform(
+              get("/api/read/collections/smith-wedding/download")
+                  .param("imageIds", "5", "6", "6", "6"))
+          .andExpect(status().isFound());
+
+      verify(downloadUrlService).zipToS3AndPresign(any(), eq("smith-wedding-1-selection-2.zip"));
     }
 
     @Test
@@ -251,6 +289,7 @@ class ContentDownloadControllerProdTest {
     @Test
     void emptyCollection_returns404() throws Exception {
       when(collectionService.findViewableEntityBySlug("smith-wedding")).thenReturn(gallery());
+      when(downloadAccessService.canDownloadCollection(any(), any())).thenReturn(true);
       when(contentService.findImagesForCollection(1L)).thenReturn(List.of());
 
       mockMvc
@@ -263,9 +302,10 @@ class ContentDownloadControllerProdTest {
     @Test
     void emptyResolution_returns404() throws Exception {
       when(collectionService.findViewableEntityBySlug("smith-wedding")).thenReturn(gallery());
+      when(downloadAccessService.canDownloadCollection(any(), any())).thenReturn(true);
       when(contentService.findImagesForCollection(1L)).thenReturn(images(1L));
       when(downloadAccessService.canDownloadImages(anyCollection(), any())).thenReturn(true);
-      when(contentService.resolveCollectionDownloadEntries(1L, "web", null)).thenReturn(List.of());
+      when(contentService.resolveCollectionDownloadEntries(any(), eq("web"))).thenReturn(List.of());
 
       mockMvc
           .perform(get("/api/read/collections/smith-wedding/download"))
@@ -276,11 +316,12 @@ class ContentDownloadControllerProdTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void imageIdsSubset_passesIdsToResolverAndUsesSelectionFilename() throws Exception {
+    void imageIdsSubset_passesSelectedImagesToResolverAndUsesSelectionFilename() throws Exception {
       when(collectionService.findViewableEntityBySlug("smith-wedding")).thenReturn(gallery());
+      when(downloadAccessService.canDownloadCollection(any(), any())).thenReturn(true);
       when(contentService.findImagesForCollection(1L)).thenReturn(images(1L, 2L, 3L));
       when(downloadAccessService.canDownloadImages(anyCollection(), any())).thenReturn(true);
-      when(contentService.resolveCollectionDownloadEntries(eq(1L), eq("web"), any()))
+      when(contentService.resolveCollectionDownloadEntries(any(), eq("web")))
           .thenReturn(List.of(webResolution("first.webp"), webResolution("third.webp")));
       when(contentService.collectionZipFilename("smith-wedding", 1L))
           .thenReturn("smith-wedding-1.zip");
@@ -299,10 +340,11 @@ class ContentDownloadControllerProdTest {
       verify(downloadAccessService).canDownloadImages(checked.capture(), any());
       assertThat(checked.getValue()).containsExactlyInAnyOrder(1L, 3L);
 
-      ArgumentCaptor<List<Long>> idsCaptor = ArgumentCaptor.forClass(List.class);
-      verify(contentService)
-          .resolveCollectionDownloadEntries(eq(1L), eq("web"), idsCaptor.capture());
-      assertThat(idsCaptor.getValue()).containsExactly(1L, 3L);
+      ArgumentCaptor<List<ContentImageEntity>> imagesCaptor = ArgumentCaptor.forClass(List.class);
+      verify(contentService).resolveCollectionDownloadEntries(imagesCaptor.capture(), eq("web"));
+      assertThat(imagesCaptor.getValue())
+          .extracting(ContentImageEntity::getId)
+          .containsExactly(1L, 3L);
     }
   }
 }
