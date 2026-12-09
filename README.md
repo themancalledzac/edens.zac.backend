@@ -145,7 +145,7 @@ The API listens on `http://localhost:8080`.
 
 In the `dev` profile, `DevLocalAdminFilter` treats local callers as the bootstrap admin, so the admin UI works without signing in. Keep the port bound to localhost.
 
-The disk-import routes the Lightroom export plugin uses (`POST /api/admin/content/images/ingest` and `POST /api/admin/content/images/{collectionId}/from-disk`) exist only in the `dev` profile. They read files from paths in the request body, so prod does not map them and returns 404.
+The disk-import routes the Lightroom export plugin uses (`POST /api/admin/content/images/ingest` and `POST /api/admin/content/images/{collectionId}/from-disk`) exist only in the `dev` profile. They read files from paths in the request body, so prod does not map them and returns 404. Under `dev` they read only files under `PHOTOGRAPHY_PATH` or `PHOTOGRAPHY_EXTERNAL_PATH` (set in `.env`, see `.env.example`); any other path is refused, including `..` and symlinks that lead out of those folders. When running with `./mvnw`, export those variables in your shell. The app refuses to start if `dev` and `prod` are both active.
 
 ### Run with Docker
 
