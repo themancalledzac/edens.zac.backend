@@ -1,0 +1,13 @@
+# Security fixes only, combined into one PR per run. Routine version updates stay off
+# (open-pull-requests-limit 0), matching how this repo has been run so far.
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 0
+    groups:
+      maven-security:
+        applies-to: security-updates
+        patterns: ['*']
