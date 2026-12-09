@@ -93,16 +93,12 @@ docker compose exec postgres psql -U zedens -d edens_zac
 
 **Manual backup**:
 ```bash
-cd ~/portfolio-db
-docker compose exec postgres pg_dump -U zedens edens_zac > backup_$(date +%Y%m%d_%H%M%S).sql
-gzip backup_*.sql
+bash ~/portfolio-backend/repo/scripts/backup-postgres.sh
 ```
 
-**Restore from backup**:
+**Restore from backup**: restore only into an empty database. `restore-postgres.sh` refuses a target that has tables and stops on the first error. Full steps, including replacing the live database, are in [ai_deployment_strategy.md](ai_deployment_strategy.md#restore-from-backup).
 ```bash
-cd ~/portfolio-db
-gunzip backup_YYYYMMDD_HHMMSS.sql.gz
-docker compose exec -T postgres psql -U zedens -d edens_zac < backup_YYYYMMDD_HHMMSS.sql
+bash ~/portfolio-backend/repo/scripts/restore-postgres.sh ~/portfolio-backend/backups/postgres_edens_zac_YYYYMMDD_HHMMSS.sql.gz <empty-db>
 ```
 
 **View logs**:
@@ -229,14 +225,14 @@ Restart the backend once (`docker compose up -d --build` if code changed, else `
 |--------|----------|---------|
 | `deploy.sh` | Repo root | Deploy application to EC2 (run on EC2) |
 | `setup-ec2.sh` | `scripts/setup-ec2.sh` | One-time EC2 instance setup |
-| `backup-postgres.sh` | `scripts/backup-postgres.sh` | PostgreSQL backup with S3 sync |
-| `restore-postgres.sh` | `scripts/restore-postgres.sh` | Restore PostgreSQL from backup |
+| `backup-postgres.sh` | `scripts/backup-postgres.sh` | PostgreSQL backup, copied to the private bucket named by `DB_BACKUP_S3_BUCKET` |
+| `restore-postgres.sh` | `scripts/restore-postgres.sh` | Restore a PostgreSQL backup into an empty database |
 | `backup-database.sh` | `scripts/backup-database.sh` | **DEPRECATED** — Legacy MySQL backup |
 | `restore-database.sh` | `scripts/restore-database.sh` | **DEPRECATED** — Legacy MySQL restore |
 | `migrate-from-rds.sh` | `scripts/migrate-from-rds.sh` | **DEPRECATED** — RDS → EC2 MySQL migration |
 | `postgres-init.sql` | `scripts/postgres-init.sql` | PostgreSQL schema initialization |
 
-**Note**: Backup/restore/migrate scripts are legacy MySQL scripts. PostgreSQL backups use `pg_dump` manually.
+**Note**: `backup-database.sh`, `restore-database.sh` and `migrate-from-rds.sh` are legacy MySQL scripts. PostgreSQL uses `backup-postgres.sh` and `restore-postgres.sh`.
 
 ## File Locations
 
@@ -410,7 +406,7 @@ then closes 8080 is in [ai_api_https_cutover.md](ai_api_https_cutover.md).
 - **Deployment is manual**: `deploy.sh` must be run via SSH, no GitHub Actions automation
 - **Environment files**: `.env` files exist only on EC2 and local dev, never in git
 - **Legacy scripts**: MySQL backup/restore/migration scripts are deprecated (PostgreSQL now)
-- **PostgreSQL backups**: Automated via `scripts/backup-postgres.sh`, restore via `scripts/restore-postgres.sh`
+- **PostgreSQL backups**: Automated via `scripts/backup-postgres.sh` to a private S3 bucket (`DB_BACKUP_S3_BUCKET`, never the image bucket), restore via `scripts/restore-postgres.sh` into an empty database
 - **Connection patterns**:
   - EC2 app uses `POSTGRES_HOST=localhost` or EC2 private IP
   - Local dev uses `POSTGRES_HOST=<ec2-public-ip>`
