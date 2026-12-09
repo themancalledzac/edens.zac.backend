@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import edens.zac.portfolio.backend.config.DiskImportRoots;
 import edens.zac.portfolio.backend.dao.ContentRepository;
 import edens.zac.portfolio.backend.dao.EquipmentRepository;
 import edens.zac.portfolio.backend.dao.LocationRepository;
@@ -63,13 +64,10 @@ class ImageProcessingServiceTest {
             locationRepository,
             imageMetadataExtractor,
             contentValidator,
+            new DiskImportRoots(""),
             BUCKET_NAME,
             CLOUDFRONT_DOMAIN);
   }
-
-  // ============================================================================
-  // Tests for savePreparedImageWithDedupe
-  // ============================================================================
 
   private ImageProcessingService.PreparedImageData createPreparedImageData(
       String filename, LocalDateTime captureDate, LocalDateTime lastExportDate) {
@@ -99,7 +97,6 @@ class ImageProcessingServiceTest {
 
   @Test
   void savePreparedImageWithDedupe_create_whenNoDuplicateExists() {
-    // Arrange
     LocalDateTime captureDate = LocalDateTime.of(2026, 1, 15, 14, 23, 5);
     LocalDateTime exportDate = LocalDateTime.of(2026, 1, 15, 10, 0);
     ImageProcessingService.PreparedImageData prepared =
@@ -111,11 +108,9 @@ class ImageProcessingServiceTest {
     ContentImageEntity savedEntity = createContentImageEntity();
     when(contentRepository.saveImage(any(ContentImageEntity.class))).thenReturn(savedEntity);
 
-    // Act
     ImageProcessingService.DedupeResult result =
         imageProcessingService.savePreparedImageWithDedupe(prepared, "Test");
 
-    // Assert
     assertEquals(ImageProcessingService.DedupeAction.CREATE, result.action());
     assertNotNull(result.entity());
     verify(contentRepository).saveImage(any(ContentImageEntity.class));
@@ -123,22 +118,19 @@ class ImageProcessingServiceTest {
 
   @Test
   void savePreparedImageWithDedupe_skip_whenSameExportDate() {
-    // Arrange
     LocalDateTime captureDate = LocalDateTime.of(2026, 1, 15, 14, 23, 5);
     LocalDateTime exportDate = LocalDateTime.of(2026, 1, 15, 10, 0);
     ImageProcessingService.PreparedImageData prepared =
         createPreparedImageData("photo.jpg", captureDate, exportDate);
 
     ContentImageEntity existing = createContentImageEntity();
-    existing.setLastExportDate(exportDate); // same export date
+    existing.setLastExportDate(exportDate);
     when(contentRepository.findByOriginalFilenameAndCaptureDate("photo.jpg", captureDate))
         .thenReturn(Optional.of(existing));
 
-    // Act
     ImageProcessingService.DedupeResult result =
         imageProcessingService.savePreparedImageWithDedupe(prepared, null);
 
-    // Assert
     assertEquals(ImageProcessingService.DedupeAction.SKIP, result.action());
     assertEquals(existing, result.entity());
     verify(contentRepository, never()).saveImage(any());
@@ -146,30 +138,26 @@ class ImageProcessingServiceTest {
 
   @Test
   void savePreparedImageWithDedupe_update_whenExistingHasNullExportDate() {
-    // Arrange: migrated rows have null lastExportDate -- should UPDATE (null = "unknown/old")
     LocalDateTime captureDate = LocalDateTime.of(2026, 1, 15, 14, 23, 5);
     LocalDateTime exportDate = LocalDateTime.of(2026, 1, 15, 10, 0);
     ImageProcessingService.PreparedImageData prepared =
         createPreparedImageData("photo.jpg", captureDate, exportDate);
 
     ContentImageEntity existing = createContentImageEntity();
-    existing.setLastExportDate(null); // migrated row — treat as old
+    existing.setLastExportDate(null);
     when(contentRepository.findByOriginalFilenameAndCaptureDate("photo.jpg", captureDate))
         .thenReturn(Optional.of(existing));
     when(contentRepository.saveImage(any())).thenReturn(existing);
 
-    // Act
     ImageProcessingService.DedupeResult result =
         imageProcessingService.savePreparedImageWithDedupe(prepared, null);
 
-    // Assert: null export date = always update
     assertEquals(ImageProcessingService.DedupeAction.UPDATE, result.action());
     verify(contentRepository).saveImage(any());
   }
 
   @Test
   void savePreparedImageWithDedupe_update_whenNewerExportDate() {
-    // Arrange
     LocalDateTime captureDate = LocalDateTime.of(2026, 1, 15, 14, 23, 5);
     LocalDateTime oldExportDate = LocalDateTime.of(2026, 1, 15, 10, 0);
     LocalDateTime newExportDate = LocalDateTime.of(2026, 3, 1, 12, 0);
@@ -185,11 +173,9 @@ class ImageProcessingServiceTest {
     when(contentRepository.saveImage(any(ContentImageEntity.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
 
-    // Act
     ImageProcessingService.DedupeResult result =
         imageProcessingService.savePreparedImageWithDedupe(prepared, null);
 
-    // Assert
     assertEquals(ImageProcessingService.DedupeAction.UPDATE, result.action());
     assertEquals("https://cdn/web/image.webp", result.entity().getImageUrlWeb());
     assertEquals("https://cdn/full/image.jpg", result.entity().getImageUrlOriginal());
@@ -199,29 +185,21 @@ class ImageProcessingServiceTest {
 
   @Test
   void savePreparedImageWithDedupe_create_whenCaptureDateIsNull() {
-    // Arrange: no captureDate means dedupe is bypassed entirely
     ImageProcessingService.PreparedImageData prepared =
         createPreparedImageData("photo.jpg", null, LocalDateTime.now());
 
     ContentImageEntity savedEntity = createContentImageEntity();
     when(contentRepository.saveImage(any(ContentImageEntity.class))).thenReturn(savedEntity);
 
-    // Act
     ImageProcessingService.DedupeResult result =
         imageProcessingService.savePreparedImageWithDedupe(prepared, "Test");
 
-    // Assert
     assertEquals(ImageProcessingService.DedupeAction.CREATE, result.action());
-    // Should never attempt dedupe lookup
     verify(contentRepository, never()).findByOriginalFilenameAndCaptureDate(any(), any());
   }
 
   @Test
   void savePreparedImageWithDedupe_create_passesNullCreatedAtToDao_whenExifCreateDateAbsent() {
-    // Regression for film scans: no EXIF DateTimeOriginal means
-    // parseExifDateToLocalDateTime(null) returns null. The service hands a null createdAt
-    // to ContentRepository.saveImage, which is responsible for falling back to upload time
-    // so the NOT NULL constraint on content.created_at is satisfied.
     ImageProcessingService.PreparedImageData prepared =
         createPreparedImageData("film_scan.jpg", null, LocalDateTime.now());
     when(imageMetadataExtractor.parseExifDateToLocalDateTime(null)).thenReturn(null);
@@ -286,15 +264,13 @@ class ImageProcessingServiceTest {
 
   @Test
   void savePreparedImageWithDedupe_update_preservesExistingRating_whenExportOmitsRatingTag() {
-    // A re-export that omits the rating tag must not clobber the curated rating (existing = 5; the
-    // prepared metadata carries no "rating" key).
     LocalDateTime captureDate = LocalDateTime.of(2026, 1, 15, 14, 23, 5);
     LocalDateTime oldExportDate = LocalDateTime.of(2026, 1, 15, 10, 0);
     LocalDateTime newExportDate = LocalDateTime.of(2026, 3, 1, 12, 0);
     ImageProcessingService.PreparedImageData prepared =
         createPreparedImageData("photo.jpg", captureDate, newExportDate);
 
-    ContentImageEntity existing = createContentImageEntity(); // rating = 5
+    ContentImageEntity existing = createContentImageEntity();
     existing.setLastExportDate(oldExportDate);
     when(contentRepository.findByOriginalFilenameAndCaptureDate("photo.jpg", captureDate))
         .thenReturn(Optional.of(existing));
@@ -310,10 +286,6 @@ class ImageProcessingServiceTest {
         result.entity().getRating(),
         "re-export without a rating tag must preserve the existing curated rating");
   }
-
-  // ============================================================================
-  // Tests for hardcoded film-camera detection
-  // ============================================================================
 
   private ImageProcessingService.PreparedImageData createPreparedImageDataWithCamera(
       String filename, String cameraName, int width, int height) {
@@ -346,7 +318,6 @@ class ImageProcessingServiceTest {
         .thenReturn(Optional.empty());
     when(contentRepository.saveImage(any(ContentImageEntity.class)))
         .thenAnswer(inv -> inv.getArgument(0));
-    // The extractor is a mock; make the width/height parse real so aspect-ratio logic runs.
     when(imageMetadataExtractor.parseIntegerOrDefault(any(), any()))
         .thenAnswer(
             inv -> {
@@ -377,7 +348,6 @@ class ImageProcessingServiceTest {
   @Test
   void ezController_rectangularFrame_mapsToMamiyaWith120Film() {
     stubCameraCreationEcho();
-    // ~5x7 / 645 aspect ratio (1.4) -> Mamiya, not square Hasselblad.
     ImageProcessingService.PreparedImageData prepared =
         createPreparedImageDataWithCamera("scan.jpg", "EZ Controller", 1000, 1400);
 
@@ -405,13 +375,8 @@ class ImageProcessingServiceTest {
     assertEquals(FilmFormat.MM_35, entity.getFilmFormat());
   }
 
-  // ============================================================================
-  // Tests for recordRenditionDimensions (re-upload dimension fix)
-  // ============================================================================
-
   @Test
   void recordRenditionDimensions_overridesStaleExifDimensions() {
-    // Stale EXIF dims vs a differently-shaped web rendition: stored dims must follow the rendition.
     Map<String, String> metadata = new HashMap<>();
     metadata.put("imageWidth", "2500");
     metadata.put("imageHeight", "2143");
@@ -433,8 +398,6 @@ class ImageProcessingServiceTest {
     assertEquals("400", metadata.get("imageWidth"));
     assertEquals("600", metadata.get("imageHeight"));
   }
-
-  // Helper methods
 
   private ContentImageEntity createContentImageEntity() {
     ContentImageEntity entity = new ContentImageEntity();
@@ -460,10 +423,6 @@ class ImageProcessingServiceTest {
     entity.setOriginalFilename("test-image.jpg");
     return entity;
   }
-
-  // ============================================================================
-  // Tests for content-addressed web keys (hashedWebFilename / contentHash)
-  // ============================================================================
 
   @Test
   void hashedWebFilename_embedsHashAndKeepsSingleWebExtension() {
@@ -501,10 +460,6 @@ class ImageProcessingServiceTest {
     assertTrue(h.matches("[0-9a-f]{12}"), "expected 12 lowercase hex chars but was: " + h);
   }
 
-  // ============================================================================
-  // Tests for the dedupe export date
-  // ============================================================================
-
   @TempDir Path tempDir;
 
   /** Write a small JPEG whose last-modified time is set to {@code mtime}. */
@@ -517,8 +472,6 @@ class ImageProcessingServiceTest {
 
   @Test
   void exportDate_comesFromTheFilesMtime() throws Exception {
-    // The dedupe SKIP branch compares export dates. Stamping now() here made every re-send look
-    // newer than the stored copy, so SKIP could only ever fire within a single batch.
     Instant mtime = Instant.now().minus(3, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS);
     Path jpeg = jpegWithMtime("export.jpg", mtime);
 
@@ -536,16 +489,12 @@ class ImageProcessingServiceTest {
     LocalDateTime first = imageProcessingService.exportDateFromFile(jpegWithMtime("a.jpg", older));
     LocalDateTime second = imageProcessingService.exportDateFromFile(jpegWithMtime("b.jpg", newer));
 
-    // A genuine re-export is newer; re-sending the same file is not. Under now() both dates
-    // were the wall clock, so the gap between them had nothing to do with the files.
     assertTrue(second.isAfter(first));
     assertEquals(4 * 24 * 60, ChronoUnit.MINUTES.between(first, second));
   }
 
   @Test
   void exportDate_fallsBackToNowWhenTheFileIsUnreadable() {
-    // Unreadable mtime must leave the image eligible for update rather than skipping a real
-    // re-export, so the fallback is deliberately "as new as possible".
     LocalDateTime before = LocalDateTime.now().minusSeconds(1);
 
     LocalDateTime result = imageProcessingService.exportDateFromFile(tempDir.resolve("gone.jpg"));

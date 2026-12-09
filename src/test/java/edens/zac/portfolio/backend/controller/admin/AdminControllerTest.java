@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -340,7 +339,7 @@ class AdminControllerTest {
 
     ImageUploadResult uploadResult = new ImageUploadResult(testImages, List.of(), List.of());
 
-    when(imageUploadPipelineService.createImagesParallel(eq(1L), anyList(), anyMap()))
+    when(imageUploadPipelineService.createImagesParallel(eq(1L), anyList()))
         .thenReturn(uploadResult);
 
     mockMvc
@@ -350,7 +349,7 @@ class AdminControllerTest {
         .andExpect(jsonPath("$.successful[0].id", is(1)))
         .andExpect(jsonPath("$.failed", hasSize(0)));
 
-    verify(imageUploadPipelineService).createImagesParallel(eq(1L), anyList(), anyMap());
+    verify(imageUploadPipelineService).createImagesParallel(eq(1L), anyList());
     verify(contentService, never()).setCollectionLocationsIfMissing(any(), any());
   }
 
@@ -363,7 +362,7 @@ class AdminControllerTest {
     ImageUploadResult uploadResult = new ImageUploadResult(42L, testImages, List.of(), List.of());
 
     when(imageUploadPipelineService.createCollectionWithImages(
-            any(CollectionRequests.Create.class), anyList(), anyMap()))
+            any(CollectionRequests.Create.class), anyList()))
         .thenReturn(uploadResult);
 
     mockMvc
@@ -378,7 +377,7 @@ class AdminControllerTest {
         .andExpect(jsonPath("$.successful[0].id", is(1)));
 
     verify(imageUploadPipelineService)
-        .createCollectionWithImages(any(CollectionRequests.Create.class), anyList(), anyMap());
+        .createCollectionWithImages(any(CollectionRequests.Create.class), anyList());
   }
 
   @Test
@@ -390,7 +389,7 @@ class AdminControllerTest {
     ImageUploadResult uploadResult = new ImageUploadResult(43L, testImages, List.of(), List.of());
 
     when(imageUploadPipelineService.createCollectionWithImages(
-            any(CollectionRequests.Create.class), anyList(), anyMap()))
+            any(CollectionRequests.Create.class), anyList()))
         .thenReturn(uploadResult);
 
     mockMvc
@@ -406,7 +405,7 @@ class AdminControllerTest {
     ArgumentCaptor<CollectionRequests.Create> createCaptor =
         ArgumentCaptor.forClass(CollectionRequests.Create.class);
     verify(imageUploadPipelineService)
-        .createCollectionWithImages(createCaptor.capture(), anyList(), anyMap());
+        .createCollectionWithImages(createCaptor.capture(), anyList());
     assertThat(createCaptor.getValue().isClient()).isTrue();
     assertThat(createCaptor.getValue().isBlog()).isFalse();
   }
@@ -420,7 +419,7 @@ class AdminControllerTest {
     ImageUploadResult uploadResult = new ImageUploadResult(44L, testImages, List.of(), List.of());
 
     when(imageUploadPipelineService.createCollectionWithImages(
-            any(CollectionRequests.Create.class), anyList(), anyMap()))
+            any(CollectionRequests.Create.class), anyList()))
         .thenReturn(uploadResult);
 
     mockMvc
@@ -433,7 +432,7 @@ class AdminControllerTest {
     ArgumentCaptor<CollectionRequests.Create> createCaptor =
         ArgumentCaptor.forClass(CollectionRequests.Create.class);
     verify(imageUploadPipelineService)
-        .createCollectionWithImages(createCaptor.capture(), anyList(), anyMap());
+        .createCollectionWithImages(createCaptor.capture(), anyList());
     assertThat(createCaptor.getValue().isClient()).isNull();
     assertThat(createCaptor.getValue().isBlog()).isNull();
   }

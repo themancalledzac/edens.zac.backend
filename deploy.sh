@@ -56,9 +56,10 @@ env_value() {
 check_prod_env() {
   local problems=()
   local profile rp_id origins
-  profile="$(env_value SPRING_PROFILES_ACTIVE)"
-  if [ -z "$profile" ]; then
-    problems+=("SPRING_PROFILES_ACTIVE is not set")
+  profile="$(docker compose config 2>/dev/null \
+    | sed -n -E 's/^[[:space:]]+SPRING_PROFILES_ACTIVE:[[:space:]]*"?([^"]*)"?[[:space:]]*$/\1/p' | head -n1)"
+  if [ "$profile" != "prod" ]; then
+    problems+=("SPRING_PROFILES_ACTIVE must be exactly prod, got '$profile'")
   fi
   if [[ ",$profile," == *",prod,"* ]]; then
     case "$(env_value INTERNAL_API_SECRET)" in

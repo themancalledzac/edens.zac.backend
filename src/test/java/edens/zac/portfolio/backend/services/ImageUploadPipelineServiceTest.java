@@ -29,7 +29,6 @@ import edens.zac.portfolio.backend.services.validator.ContentValidator;
 import edens.zac.portfolio.backend.types.CollectionVisibility;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -127,10 +126,8 @@ class ImageUploadPipelineServiceTest {
 
     @Test
     void createCollectionWithImages_happyPath_returnsResultWithCollectionId() throws Exception {
-      // Arrange
       var createRequest = new CollectionRequests.Create("New Album");
       var files = List.<MultipartFile>of(createMockFile("photo1.jpg"));
-      Map<String, String> rawMap = Collections.emptyMap();
 
       var savedCollection =
           CollectionEntity.builder().id(10L).title("New Album").slug("new-album").build();
@@ -142,7 +139,6 @@ class ImageUploadPipelineServiceTest {
       when(collectionRepository.findById(10L)).thenReturn(Optional.of(savedCollection));
       when(contentService.nextOrderIndex(10L)).thenReturn(0);
 
-      // prepareImageForUpload returns data that enables a successful save
       var preparedData =
           new ImageProcessingService.PreparedImageData(
               "photo1.jpg",
@@ -157,7 +153,7 @@ class ImageUploadPipelineServiceTest {
               1,
               null,
               null);
-      when(imageProcessingService.prepareImageForUpload(any(), any())).thenReturn(preparedData);
+      when(imageProcessingService.prepareImageForUpload(any())).thenReturn(preparedData);
 
       var dedupeResult =
           new ImageProcessingService.DedupeResult(
@@ -169,10 +165,8 @@ class ImageUploadPipelineServiceTest {
       var imageModel = createImageModel(100L, 5);
       when(contentModelConverter.convertRegularContentEntityToModel(any())).thenReturn(imageModel);
 
-      // Act
-      ImageUploadResult result = service.createCollectionWithImages(createRequest, files, rawMap);
+      ImageUploadResult result = service.createCollectionWithImages(createRequest, files);
 
-      // Assert
       assertThat(result).isNotNull();
       assertThat(result.collectionId()).isEqualTo(10L);
       assertThat(result.successful()).hasSize(1);
@@ -182,10 +176,8 @@ class ImageUploadPipelineServiceTest {
     @Test
     void createCollectionWithImages_noSuccessfulImages_skipsPostUploadProcessing()
         throws Exception {
-      // Arrange
       var createRequest = new CollectionRequests.Create("Empty Album");
       var files = List.<MultipartFile>of(createMockFile("bad.gif"));
-      Map<String, String> rawMap = Collections.emptyMap();
 
       var collectionModel =
           CollectionModel.builder().id(10L).title("Empty Album").slug("empty-album").build();
@@ -197,17 +189,13 @@ class ImageUploadPipelineServiceTest {
       when(collectionRepository.findById(10L)).thenReturn(Optional.of(savedCollection));
       when(contentService.nextOrderIndex(10L)).thenReturn(0);
 
-      // prepareImageForUpload returns null (GIF filtered out in prepareImageAsync)
-      when(imageProcessingService.prepareImageForUpload(any(), any()))
+      when(imageProcessingService.prepareImageForUpload(any()))
           .thenThrow(new RuntimeException("Processing failed"));
 
-      // Act
-      ImageUploadResult result = service.createCollectionWithImages(createRequest, files, rawMap);
+      ImageUploadResult result = service.createCollectionWithImages(createRequest, files);
 
-      // Assert
       assertThat(result.collectionId()).isEqualTo(10L);
       assertThat(result.successful()).isEmpty();
-      // postUploadProcessing not called -- no transactionTemplate interaction
       verify(transactionTemplate, never()).executeWithoutResult(any());
     }
   }
@@ -217,7 +205,6 @@ class ImageUploadPipelineServiceTest {
 
     @Test
     void processFilesFromDisk_happyPath_returnsJobStatus() {
-      // Arrange
       Long collectionId = 1L;
       var fileEntry =
           new DiskUploadRequest.FileEntry(
@@ -228,21 +215,16 @@ class ImageUploadPipelineServiceTest {
       when(collectionRepository.findById(collectionId)).thenReturn(Optional.of(testCollection));
       when(jobTrackingService.createJob(1)).thenReturn(job);
 
-      // Act
       var result = service.processFilesFromDisk(collectionId, request);
 
-      // Assert
       assertThat(result).isNotNull();
       assertThat(result.totalFiles()).isEqualTo(1);
-      // Background thread may have started, be running, or already failed (the test file
-      // /tmp/photo.jpg does not exist on most CI runners) — accept any of those states.
       assertThat(result.status()).isIn("PENDING", "PROCESSING", "FAILED");
       verify(jobTrackingService).createJob(1);
     }
 
     @Test
     void processFilesFromDisk_collectionNotFound_throwsResourceNotFoundException() {
-      // Arrange
       Long collectionId = 999L;
       var fileEntry =
           new DiskUploadRequest.FileEntry("/tmp/photo.jpg", null, null, null, null, null);
@@ -250,7 +232,6 @@ class ImageUploadPipelineServiceTest {
 
       when(collectionRepository.findById(collectionId)).thenReturn(Optional.empty());
 
-      // Act & Assert
       assertThatThrownBy(() -> service.processFilesFromDisk(collectionId, request))
           .isInstanceOf(ResourceNotFoundException.class)
           .hasMessageContaining("Collection not found: 999");
@@ -260,7 +241,6 @@ class ImageUploadPipelineServiceTest {
 
     @Test
     void processFilesFromDisk_withLocationId_setsCollectionLocation() {
-      // Arrange
       Long collectionId = 1L;
       var fileEntry =
           new DiskUploadRequest.FileEntry("/tmp/photo.jpg", null, null, null, null, null);
@@ -270,16 +250,13 @@ class ImageUploadPipelineServiceTest {
       when(collectionRepository.findById(collectionId)).thenReturn(Optional.of(testCollection));
       when(jobTrackingService.createJob(1)).thenReturn(job);
 
-      // Act
       service.processFilesFromDisk(collectionId, request);
 
-      // Assert
       verify(contentService).setCollectionLocationsIfMissing(collectionId, List.of(42L));
     }
 
     @Test
     void processFilesFromDisk_withoutLocationId_doesNotSetLocation() {
-      // Arrange
       Long collectionId = 1L;
       var fileEntry =
           new DiskUploadRequest.FileEntry("/tmp/photo.jpg", null, null, null, null, null);
@@ -289,10 +266,8 @@ class ImageUploadPipelineServiceTest {
       when(collectionRepository.findById(collectionId)).thenReturn(Optional.of(testCollection));
       when(jobTrackingService.createJob(1)).thenReturn(job);
 
-      // Act
       service.processFilesFromDisk(collectionId, request);
 
-      // Assert
       verify(contentService, never()).setCollectionLocationsIfMissing(anyLong(), any());
     }
 
@@ -335,7 +310,6 @@ class ImageUploadPipelineServiceTest {
 
     @Test
     void processFilesFromDisk_prefersPluginTagsAndAttachesLocations() throws Exception {
-      // Arrange -- plugin sends tags and locations; XMP-extracted tags must be ignored.
       Long collectionId = 1L;
       var request =
           new DiskUploadRequest(
@@ -358,11 +332,9 @@ class ImageUploadPipelineServiceTest {
       when(imageProcessingService.savePreparedImageWithDedupe(any(), any()))
           .thenReturn(createResult(101L));
 
-      // Act
       service.processFilesFromDisk(collectionId, request);
       awaitCompletion(job);
 
-      // Assert -- plugin tags used (not "xmpLeak"); locations attached per-image.
       verify(contentMutationUtil)
           .associateExtractedKeywords(
               eq(101L), eq(List.of("street", "film")), eq(List.of("Alice")));
@@ -409,8 +381,6 @@ class ImageUploadPipelineServiceTest {
     @Test
     @DisplayName("a skipped duplicate is still linked to the collection it was uploaded to")
     void processFilesFromDisk_dedupeSkip_linksExistingImageToCollection() throws Exception {
-      // Before this fix a SKIP only bumped a counter, so re-sending a photo you already had into
-      // a new collection reported success and added nothing to that collection.
       Long collectionId = 1L;
       var request =
           new DiskUploadRequest(
@@ -433,7 +403,6 @@ class ImageUploadPipelineServiceTest {
 
       assertThat(job.skipped().get()).isEqualTo(1);
       verify(contentService).linkContentToCollection(collectionId, 101L, 7);
-      // SKIP means the stored image is unchanged: no keyword rewrite, no RAW re-upload.
       verify(contentMutationUtil, never())
           .associateExtractedKeywords(anyLong(), anyList(), anyList());
     }
@@ -468,9 +437,6 @@ class ImageUploadPipelineServiceTest {
     @Test
     @DisplayName("two disk jobs never run the decode step at the same time")
     void processFilesFromDisk_concurrentJobs_serializeThePrepareStep() throws Exception {
-      // Bug #2: both background loops submit to an unbounded virtual-thread executor. Without the
-      // upload permit, two jobs decode full-resolution JPEGs concurrently -- 130-180 MB of heap
-      // each -- which is the OOM shape that took down the 20+15 Lightroom batch.
       Long collectionId = 1L;
       var inFlight = new AtomicInteger();
       var peakInFlight = new AtomicInteger();
@@ -515,15 +481,6 @@ class ImageUploadPipelineServiceTest {
     @DisplayName("a keyword failure reaches the job, flips it to FAILED, and still links the image")
     void processFilesFromDisk_keywordFailure_recordedOnJobAndFlipsStatusToFailed()
         throws Exception {
-      // Regression pin for the incident this change exists to fix: a duplicate person name made
-      // findByPersonNameIgnoreCase throw, ContentMutationUtil swallowed it into a WARN, and the
-      // upload reported success while dropping the person.
-      //
-      // This is the ONLY test that stubs a keyword failure. Every other reference to the mock is a
-      // bare verify(), and Mockito returns an empty list for List-returning methods -- so without
-      // this, reverting job.errors().addAll(wireImageAfterDedupe(...)) to a bare statement would
-      // compile (Java lets you discard a return value), pass checkstyle, and leave the whole suite
-      // green while silently restoring the original bug.
       Long collectionId = 1L;
       var request =
           new DiskUploadRequest(
@@ -548,18 +505,13 @@ class ImageUploadPipelineServiceTest {
       awaitCompletion(job);
 
       assertThat(job.errors()).anyMatch(e -> e.contains("failed to associate people"));
-      // The deliberate semantic change: a dropped person tag is now a visibly FAILED job rather
-      // than a silent success. markCompleted keys status off the error list.
       assertThat(job.status()).isEqualTo("FAILED");
-      // ...but the image itself still succeeded. It is counted and still linked to the collection,
-      // so a keyword failure degrades the report, not the upload.
       assertThat(job.created().get()).isEqualTo(1);
       verify(contentService).linkContentToCollection(eq(collectionId), eq(101L), anyInt());
     }
 
     @Test
     void processFilesFromDisk_noPluginTags_fallsBackToXmpExtracted() throws Exception {
-      // Arrange -- no plugin tags; XMP-extracted tags are used instead.
       Long collectionId = 1L;
       var request =
           new DiskUploadRequest(
@@ -575,11 +527,9 @@ class ImageUploadPipelineServiceTest {
       when(imageProcessingService.savePreparedImageWithDedupe(any(), any()))
           .thenReturn(createResult(101L));
 
-      // Act
       service.processFilesFromDisk(collectionId, request);
       awaitCompletion(job);
 
-      // Assert -- XMP-extracted tags used since plugin sent none.
       verify(contentMutationUtil)
           .associateExtractedKeywords(eq(101L), eq(List.of("mountains", "hike")), eq(List.of()));
     }
@@ -587,9 +537,6 @@ class ImageUploadPipelineServiceTest {
     @Test
     @DisplayName("processFilesFromDisk inspects nothing about the target beyond its existence")
     void processFilesFromDisk_anyExistingCollection_isAccepted() {
-      // Scope: the EXISTENCE check only. It cannot pin Rule B -- parent-ness is derived from the
-      // collection_content join and collectionRepository is a mock here, so no builder-built
-      // fixture is a wrapper. RuleBMixedContentIntegrationTest is the real pin.
       CollectionEntity target =
           CollectionEntity.builder().id(31L).slug("target").title("Target").build();
       when(collectionRepository.findById(31L)).thenReturn(Optional.of(target));
@@ -605,11 +552,9 @@ class ImageUploadPipelineServiceTest {
 
     @Test
     void createImagesParallel_happyPath_returnsSuccessfulResults() throws Exception {
-      // Arrange
       Long collectionId = 1L;
       var file = createMockFile("photo1.jpg");
       List<MultipartFile> files = List.of(file);
-      Map<String, String> rawMap = Collections.emptyMap();
 
       when(collectionRepository.findById(collectionId)).thenReturn(Optional.of(testCollection));
       when(contentService.nextOrderIndex(collectionId)).thenReturn(0);
@@ -628,7 +573,7 @@ class ImageUploadPipelineServiceTest {
               1,
               null,
               null);
-      when(imageProcessingService.prepareImageForUpload(any(), any())).thenReturn(preparedData);
+      when(imageProcessingService.prepareImageForUpload(any())).thenReturn(preparedData);
 
       var entity = edens.zac.portfolio.backend.entity.ContentImageEntity.builder().id(100L).build();
       var dedupeResult =
@@ -640,10 +585,8 @@ class ImageUploadPipelineServiceTest {
       var imageModel = createImageModel(100L, 5);
       when(contentModelConverter.convertRegularContentEntityToModel(any())).thenReturn(imageModel);
 
-      // Act
-      ImageUploadResult result = service.createImagesParallel(collectionId, files, rawMap);
+      ImageUploadResult result = service.createImagesParallel(collectionId, files);
 
-      // Assert
       assertThat(result.successful()).hasSize(1);
       assertThat(result.failed()).isEmpty();
       assertThat(result.skipped()).isEmpty();
@@ -652,59 +595,47 @@ class ImageUploadPipelineServiceTest {
 
     @Test
     void createImagesParallel_collectionNotFound_throwsResourceNotFoundException() {
-      // Arrange
       Long collectionId = 999L;
       var file = createMockFile("photo.jpg");
       List<MultipartFile> files = List.of(file);
-      Map<String, String> rawMap = Collections.emptyMap();
 
       when(collectionRepository.findById(collectionId)).thenReturn(Optional.empty());
 
-      // Act & Assert
-      assertThatThrownBy(() -> service.createImagesParallel(collectionId, files, rawMap))
+      assertThatThrownBy(() -> service.createImagesParallel(collectionId, files))
           .isInstanceOf(ResourceNotFoundException.class)
           .hasMessageContaining("Collection not found: 999");
     }
 
     @Test
     void createImagesParallel_validatesFilesBeforeProcessing() {
-      // Arrange
       Long collectionId = 1L;
       List<MultipartFile> files = List.of(createMockFile("photo.jpg"));
-      Map<String, String> rawMap = Collections.emptyMap();
 
       doThrow(new IllegalArgumentException("At least one file is required"))
           .when(contentValidator)
           .validateFiles(any());
 
-      // Act & Assert
-      assertThatThrownBy(() -> service.createImagesParallel(collectionId, files, rawMap))
+      assertThatThrownBy(() -> service.createImagesParallel(collectionId, files))
           .isInstanceOf(IllegalArgumentException.class)
           .hasMessageContaining("At least one file is required");
 
-      // Should not attempt to find collection
       verify(collectionRepository, never()).findById(any());
     }
 
     @Test
     void createImagesParallel_preparationFailure_recordsInFailedList() throws Exception {
-      // Arrange
       Long collectionId = 1L;
       var file = createMockFile("corrupt.jpg");
       List<MultipartFile> files = List.of(file);
-      Map<String, String> rawMap = Collections.emptyMap();
 
       when(collectionRepository.findById(collectionId)).thenReturn(Optional.of(testCollection));
       when(contentService.nextOrderIndex(collectionId)).thenReturn(0);
 
-      // Simulate preparation failure
-      when(imageProcessingService.prepareImageForUpload(any(), any()))
+      when(imageProcessingService.prepareImageForUpload(any()))
           .thenThrow(new RuntimeException("Corrupt image"));
 
-      // Act
-      ImageUploadResult result = service.createImagesParallel(collectionId, files, rawMap);
+      ImageUploadResult result = service.createImagesParallel(collectionId, files);
 
-      // Assert
       assertThat(result.successful()).isEmpty();
       assertThat(result.failed()).hasSize(1);
       assertThat(result.failed().getFirst().filename()).isEqualTo("corrupt.jpg");
@@ -712,11 +643,9 @@ class ImageUploadPipelineServiceTest {
 
     @Test
     void createImagesParallel_dedupeSkip_recordsInSkippedList() throws Exception {
-      // Arrange
       Long collectionId = 1L;
       var file = createMockFile("duplicate.jpg");
       List<MultipartFile> files = List.of(file);
-      Map<String, String> rawMap = Collections.emptyMap();
 
       when(collectionRepository.findById(collectionId)).thenReturn(Optional.of(testCollection));
       when(contentService.nextOrderIndex(collectionId)).thenReturn(0);
@@ -735,7 +664,7 @@ class ImageUploadPipelineServiceTest {
               1,
               null,
               null);
-      when(imageProcessingService.prepareImageForUpload(any(), any())).thenReturn(preparedData);
+      when(imageProcessingService.prepareImageForUpload(any())).thenReturn(preparedData);
 
       var entity = edens.zac.portfolio.backend.entity.ContentImageEntity.builder().id(100L).build();
       var dedupeResult =
@@ -743,10 +672,8 @@ class ImageUploadPipelineServiceTest {
       when(imageProcessingService.savePreparedImageWithDedupe(any(), any()))
           .thenReturn(dedupeResult);
 
-      // Act
-      ImageUploadResult result = service.createImagesParallel(collectionId, files, rawMap);
+      ImageUploadResult result = service.createImagesParallel(collectionId, files);
 
-      // Assert
       assertThat(result.successful()).isEmpty();
       assertThat(result.skipped()).hasSize(1);
       assertThat(result.skipped().getFirst().filename()).isEqualTo("duplicate.jpg");
@@ -754,12 +681,10 @@ class ImageUploadPipelineServiceTest {
 
     @Test
     void createImagesParallel_mixedResults_categorizesProperly() throws Exception {
-      // Arrange
       Long collectionId = 1L;
       var goodFile = createMockFile("good.jpg");
       var badFile = createMockFile("bad.jpg");
       List<MultipartFile> files = List.of(goodFile, badFile);
-      Map<String, String> rawMap = Collections.emptyMap();
 
       when(collectionRepository.findById(collectionId)).thenReturn(Optional.of(testCollection));
       when(contentService.nextOrderIndex(collectionId)).thenReturn(0);
@@ -779,10 +704,8 @@ class ImageUploadPipelineServiceTest {
               null,
               null);
 
-      // First file succeeds, second file fails during preparation
-      when(imageProcessingService.prepareImageForUpload(eq(goodFile), any()))
-          .thenReturn(preparedData);
-      when(imageProcessingService.prepareImageForUpload(eq(badFile), any()))
+      when(imageProcessingService.prepareImageForUpload(eq(goodFile))).thenReturn(preparedData);
+      when(imageProcessingService.prepareImageForUpload(eq(badFile)))
           .thenThrow(new RuntimeException("S3 error"));
 
       var entity = edens.zac.portfolio.backend.entity.ContentImageEntity.builder().id(100L).build();
@@ -795,10 +718,8 @@ class ImageUploadPipelineServiceTest {
       var imageModel = createImageModel(100L, 5);
       when(contentModelConverter.convertRegularContentEntityToModel(any())).thenReturn(imageModel);
 
-      // Act
-      ImageUploadResult result = service.createImagesParallel(collectionId, files, rawMap);
+      ImageUploadResult result = service.createImagesParallel(collectionId, files);
 
-      // Assert
       assertThat(result.successful()).hasSize(1);
       assertThat(result.failed()).hasSize(1);
       assertThat(result.failed().getFirst().filename()).isEqualTo("bad.jpg");
@@ -806,11 +727,9 @@ class ImageUploadPipelineServiceTest {
 
     @Test
     void createImagesParallel_releasesSemaphoreOnSuccess() throws Exception {
-      // Arrange
       Long collectionId = 1L;
       var file = createMockFile("photo.jpg");
       List<MultipartFile> files = List.of(file);
-      Map<String, String> rawMap = Collections.emptyMap();
 
       when(collectionRepository.findById(collectionId)).thenReturn(Optional.of(testCollection));
       when(contentService.nextOrderIndex(collectionId)).thenReturn(0);
@@ -829,7 +748,7 @@ class ImageUploadPipelineServiceTest {
               1,
               null,
               null);
-      when(imageProcessingService.prepareImageForUpload(any(), any())).thenReturn(preparedData);
+      when(imageProcessingService.prepareImageForUpload(any())).thenReturn(preparedData);
 
       var entity = edens.zac.portfolio.backend.entity.ContentImageEntity.builder().id(100L).build();
       var dedupeResult =
@@ -841,36 +760,28 @@ class ImageUploadPipelineServiceTest {
       var imageModel = createImageModel(100L, 5);
       when(contentModelConverter.convertRegularContentEntityToModel(any())).thenReturn(imageModel);
 
-      // Act - call twice to prove semaphore is released after first call
-      service.createImagesParallel(collectionId, files, rawMap);
-      service.createImagesParallel(collectionId, files, rawMap);
+      service.createImagesParallel(collectionId, files);
+      service.createImagesParallel(collectionId, files);
 
-      // Assert - second call would hang if semaphore not released; reaching here proves release
       assertThat(true).isTrue();
     }
 
     @Test
     void createImagesParallel_releasesSemaphoreOnError() throws Exception {
-      // Arrange
       Long collectionId = 1L;
       var file = createMockFile("photo.jpg");
       List<MultipartFile> files = List.of(file);
-      Map<String, String> rawMap = Collections.emptyMap();
 
       when(collectionRepository.findById(collectionId)).thenReturn(Optional.of(testCollection));
       when(contentService.nextOrderIndex(collectionId)).thenReturn(0);
 
-      // All images fail during preparation
-      when(imageProcessingService.prepareImageForUpload(any(), any()))
+      when(imageProcessingService.prepareImageForUpload(any()))
           .thenThrow(new RuntimeException("S3 down"));
 
-      // Act - first call fails but should release semaphore
-      service.createImagesParallel(collectionId, files, rawMap);
+      service.createImagesParallel(collectionId, files);
 
-      // Second call should not hang -- semaphore was released in finally block
-      service.createImagesParallel(collectionId, files, rawMap);
+      service.createImagesParallel(collectionId, files);
 
-      // Assert - if we reach here, semaphore was properly released
       assertThat(true).isTrue();
     }
   }
@@ -926,7 +837,6 @@ class ImageUploadPipelineServiceTest {
 
     @Test
     void ingest_multiDayBatch_splitsIntoOneBlogPerDay() throws Exception {
-      // Arrange -- two files on two distinct capture days (request-provided captureDate).
       LocalDate day1 = LocalDate.of(2024, 3, 24);
       LocalDate day2 = LocalDate.of(2024, 3, 25);
       var request =
@@ -952,11 +862,9 @@ class ImageUploadPipelineServiceTest {
           .thenReturn(blogResponse(1L, day1))
           .thenReturn(blogResponse(2L, day2));
 
-      // Act
       var result = service.ingestFilesGroupedByDay(request);
       awaitCompletion(job);
 
-      // Assert -- two distinct BLOGs created, one per day; two links.
       assertThat(result.totalFiles()).isEqualTo(2);
       verify(collectionService, times(2)).createCollection(any());
       verify(contentService).linkContentToCollection(eq(1L), eq(101L), anyInt());
@@ -999,9 +907,6 @@ class ImageUploadPipelineServiceTest {
 
     @Test
     void ingest_newBlogForDay_isPromotedToListed() throws Exception {
-      // Regression pin: the shared create path is privacy-first UNLISTED, and UNLISTED blogs are
-      // invisible to findListedBlogsOrdered and to the public /all-blogs listing. Without the
-      // explicit promotion the daily-blog pipeline logs success and never publishes anything.
       LocalDate day = LocalDate.of(2024, 3, 24);
       var request =
           new DiskUploadRequest(
@@ -1027,10 +932,6 @@ class ImageUploadPipelineServiceTest {
 
     @Test
     void ingest_newBlogForDay_createsItWithTheBlogFlagSet() throws Exception {
-      // Regression pin for the one token that keeps the day-blog get-after-create round trip
-      // closed. findBlogsByCollectionDate reads `is_blog = true` and nothing derives blog-ness
-      // from the title or date, so a create that omits isBlog is invisible to the very lookup
-      // that runs first next batch -- every batch would mint another slug-suffixed public blog.
       LocalDate day = LocalDate.of(2024, 3, 24);
       var request =
           new DiskUploadRequest(
@@ -1061,7 +962,6 @@ class ImageUploadPipelineServiceTest {
 
     @Test
     void ingest_existingBlogForDay_appendsWithoutCreating() throws Exception {
-      // Arrange -- a BLOG already exists for the capture day; should append, not create.
       LocalDate day = LocalDate.of(2024, 3, 24);
       var existingBlog =
           CollectionEntity.builder()
@@ -1084,18 +984,15 @@ class ImageUploadPipelineServiceTest {
           .thenReturn(createResult(101L));
       when(collectionRepository.findBlogsByCollectionDate(day)).thenReturn(List.of(existingBlog));
 
-      // Act
       service.ingestFilesGroupedByDay(request);
       awaitCompletion(job);
 
-      // Assert -- no new collection created; linked to the existing BLOG.
       verify(collectionService, never()).createCollection(any());
       verify(contentService).linkContentToCollection(eq(7L), eq(101L), anyInt());
     }
 
     @Test
     void ingest_multipleBlogsForDay_usesOldest() throws Exception {
-      // Arrange -- two BLOGs exist for the day (finder returns oldest first); use the oldest.
       LocalDate day = LocalDate.of(2024, 3, 24);
       var oldest = CollectionEntity.builder().id(3L).collectionDate(day).build();
       var newer = CollectionEntity.builder().id(9L).collectionDate(day).build();
@@ -1114,18 +1011,15 @@ class ImageUploadPipelineServiceTest {
           .thenReturn(createResult(101L));
       when(collectionRepository.findBlogsByCollectionDate(day)).thenReturn(List.of(oldest, newer));
 
-      // Act
       service.ingestFilesGroupedByDay(request);
       awaitCompletion(job);
 
-      // Assert -- linked to the oldest (id 3), never created.
       verify(collectionService, never()).createCollection(any());
       verify(contentService).linkContentToCollection(eq(3L), eq(101L), anyInt());
     }
 
     @Test
     void ingest_missingCaptureDate_fallsBackToExif() throws Exception {
-      // Arrange -- no request captureDate; EXIF supplies the day.
       LocalDate exifDay = LocalDate.of(2024, 5, 1);
       var request =
           new DiskUploadRequest(
@@ -1141,11 +1035,9 @@ class ImageUploadPipelineServiceTest {
       when(collectionRepository.findBlogsByCollectionDate(exifDay)).thenReturn(List.of());
       when(collectionService.createCollection(any())).thenReturn(blogResponse(1L, exifDay));
 
-      // Act
       service.ingestFilesGroupedByDay(request);
       awaitCompletion(job);
 
-      // Assert -- BLOG created for the EXIF day, image linked.
       verify(collectionService).createCollection(any());
       verify(contentService).linkContentToCollection(eq(1L), eq(101L), anyInt());
       assertThat(job.errors()).isEmpty();
@@ -1153,7 +1045,6 @@ class ImageUploadPipelineServiceTest {
 
     @Test
     void ingest_noResolvableCaptureDate_recordsFileFailureAndSiblingsSucceed() throws Exception {
-      // Arrange -- file A has no request date and no EXIF date (fails); file B succeeds.
       LocalDate day = LocalDate.of(2024, 3, 24);
       var request =
           new DiskUploadRequest(
@@ -1173,11 +1064,9 @@ class ImageUploadPipelineServiceTest {
       when(collectionRepository.findBlogsByCollectionDate(day)).thenReturn(List.of());
       when(collectionService.createCollection(any())).thenReturn(blogResponse(1L, day));
 
-      // Act
       service.ingestFilesGroupedByDay(request);
       awaitCompletion(job);
 
-      // Assert -- one failure recorded (file a), sibling b still linked & created.
       assertThat(job.errors()).anyMatch(e -> e.contains("/tmp/a.jpg"));
       assertThat(job.created().get()).isEqualTo(1);
       verify(contentService).linkContentToCollection(eq(1L), eq(102L), anyInt());
@@ -1185,7 +1074,6 @@ class ImageUploadPipelineServiceTest {
 
     @Test
     void ingest_attachesTagsPeopleAndLocationsPerImage() throws Exception {
-      // Arrange -- plugin-provided tags/people/locations attach to the saved content row.
       LocalDate day = LocalDate.of(2024, 3, 24);
       var request =
           new DiskUploadRequest(
@@ -1208,11 +1096,9 @@ class ImageUploadPipelineServiceTest {
       when(collectionRepository.findBlogsByCollectionDate(day)).thenReturn(List.of());
       when(collectionService.createCollection(any())).thenReturn(blogResponse(1L, day));
 
-      // Act
       service.ingestFilesGroupedByDay(request);
       awaitCompletion(job);
 
-      // Assert -- keywords (tags+people) and locations attach to content 101.
       verify(contentMutationUtil)
           .associateExtractedKeywords(
               eq(101L), eq(List.of("street", "film")), eq(List.of("Alice")));
@@ -1221,7 +1107,6 @@ class ImageUploadPipelineServiceTest {
 
     @Test
     void ingest_filtersKnownPeopleOutOfTags() throws Exception {
-      // Arrange -- an existing person "Bob"; the plugin tag "bob" must not become a tag.
       LocalDate day = LocalDate.of(2024, 3, 24);
       var bob = new edens.zac.portfolio.backend.entity.ContentPersonEntity("Bob");
       var request =
@@ -1245,11 +1130,9 @@ class ImageUploadPipelineServiceTest {
       when(collectionRepository.findBlogsByCollectionDate(day)).thenReturn(List.of());
       when(collectionService.createCollection(any())).thenReturn(blogResponse(1L, day));
 
-      // Act
       service.ingestFilesGroupedByDay(request);
       awaitCompletion(job);
 
-      // Assert -- "bob" filtered out of tags (only "street" remains); "Bob" stays a person.
       verify(contentMutationUtil)
           .associateExtractedKeywords(eq(101L), eq(List.of("street")), eq(List.of("Bob")));
     }

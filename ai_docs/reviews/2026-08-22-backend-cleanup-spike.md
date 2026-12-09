@@ -35,7 +35,7 @@ is the same failure the paragraph above was written to fix:
 
 | Section | Status |
 |---|---|
-| [Open security findings](#open-security-findings) | **2 open: S-30 (LOW), S-31 (LOW).** Both sit on the anonymous public read surface. Edit gate (rule 36): `grep -c '^- \[ \] \*\*S-'` = **2** at [#313](https://github.com/themancalledzac/edens.zac.backend/pull/313). **Rule 36 says two cells; there are three** -- this one, the Security-findings category row, and the gate line under the section head. **All three must move together.** **34 closed** (S-1..S-24, S-26..S-29, S-32..S-37; S-25 was never assigned). Highest issued is S-37. Numbered findings only; the unsettled questions have their own row. Prior states: [history](2026-08-22-backend-cleanup-history.md#open-security-findings-row-prior-states-moved-2026-09-01). |
+| [Open security findings](#open-security-findings) | **5 open: S-30, S-31, S-38, S-39, S-40 (all LOW).** S-30 and S-31 sit on the anonymous public read surface; S-38 is a shaded dependency; S-39 and S-40 are deployment settings. Edit gate (rule 36): `grep -c '^- \[ \] \*\*S-'` = **5** at the S-39/S-40 filing (2026-12-08). **Rule 36 says two cells; there are three** -- this one, the Security-findings category row, and the gate line under the section head. **All three must move together.** **34 closed** (S-1..S-24, S-26..S-29, S-32..S-37; S-25 was never assigned). Highest issued is S-40. Numbered findings only; the unsettled questions have their own row. Prior states: [history](2026-08-22-backend-cleanup-history.md#open-security-findings-row-prior-states-moved-2026-09-01). |
 | [Cross-repo findings owed to the frontend](#cross-repo-findings-owed-to-the-frontend) | **3 open: FE-2, FE-3, FE-4.** FE-5 closed 2026-09-05 (edens.zac#351 shipped the dev-workflow note); FE-1 closed as won't-do 2026-09-01; the #294 page-size debt closed as accepted 2026-09-02. Gate: `grep -c '^- \[ \] \*\*FE-'` = **3**, measured on the review branch `docs/eleventh-run-review` (from `afa39d6f`, 2026-09-05); re-run on `main` after merge. All three are filed on the frontend board and stay open here until the frontend acts. The count lives in the section, not the heading. Prior states: [history](2026-08-22-backend-cleanup-history.md#cross-repo-row-prior-states-moved-2026-09-01). |
 | [Decisions needed from the user](#decisions-needed-from-the-user) | **2 open as of 2026-12-04, none waiting on you**: the disk-import question was answered 2026-12-04 (the Lightroom plugin calls it; the routes are now dev-only). Both open rows sit under [Parked by decision](#parked-by-decision--waiting-on-nobody). Edit gate (rule 36): the count is over the section's own `- [ ] ` lines; re-run it and update this row together. Prior states: [history](2026-08-22-backend-cleanup-history.md#decisions-row-prior-states-moved-2026-09-01). |
 | [Tests that cannot fail](2026-08-22-backend-cleanup-history.md#tests-that-cannot-fail--closed-2026-08-30-moved-from-the-tracker) | **0 open of 6 — CLOSED 2026-08-30.** The last three shipped in one session (#239, #240, #241), each mutation-proved against `main` first. Two of the three carried a wrong premise that was corrected while closing: the share-link credential is a `Set-Cookie`, not a response-body token; and the `AdminUserControllerTest` pointer the board suggested names a test that does not redden on that mutation. Write-ups in history. |
@@ -64,7 +64,7 @@ Original estimate: roughly 4,500-5,000 lines removed against a few hundred added
 | Category | Count | Deletable lines (est.) |
 |---|---|---|
 | Bugs (fix, not delete) | **22** (5 high) -- **22 shipped, 0 open.** Bug #32 was filed 2026-09-05 from Appendix C and closed 2026-09-06 ([#314](https://github.com/themancalledzac/edens.zac.backend/pull/314)). Gate: `grep -c '^- \[ \] \*\*Bug #'` = **0** at [#314](https://github.com/themancalledzac/edens.zac.backend/pull/314). Items **#22 through #34, with #30 closed**, are filed in the same number series but are feature dependencies, doc bugs and coverage items; they open with `**#NN` and have their own gate: `grep -c '^- \[ \] \*\*#[0-9]'` = **4** (#22, #31, #33, #34), re-measured 2026-09-08 on `docs/close-out-thirteenth-run` and unchanged -- #31 stays open on its FE and `is_film` halves even though its coverage debt is paid. **Use this wide form, never `'^- \[ \] \*\*#2'`**; the day the narrow gate went blind is rule 53's lesson and lives in history. Prior state: [history](2026-08-22-backend-cleanup-history.md#bugs-category-row-prior-state-moved-2026-09-01). | -- |
-| Security findings | **2 open: S-30 (LOW), S-31 (LOW).** Checkbox check: `grep -c '^- \[ \] \*\*S-'` = **2** at [#313](https://github.com/themancalledzac/edens.zac.backend/pull/313); edit this cell, the section-table row **and the gate line under the section head** together -- rule 36 names two, but there are three. **34 closed** (S-1..S-24, S-26..S-29, S-32..S-37; S-25 was never assigned). Numbered findings only; the unsettled questions have their own gate. Prior state: [history](2026-08-22-backend-cleanup-history.md#security-findings-category-row-prior-state-moved-2026-09-01). | -- |
+| Security findings | **5 open: S-30, S-31, S-38, S-39, S-40 (all LOW).** Checkbox check: `grep -c '^- \[ \] \*\*S-'` = **5** at the S-39/S-40 filing (2026-12-08); edit this cell, the section-table row **and the gate line under the section head** together -- rule 36 names two, but there are three. **34 closed** (S-1..S-24, S-26..S-29, S-32..S-37; S-25 was never assigned). Numbered findings only; the unsettled questions have their own gate. Prior state: [history](2026-08-22-backend-cleanup-history.md#security-findings-category-row-prior-state-moved-2026-09-01). | -- |
 | Dead code (main) | ~60 methods/fields/files | ~1,000 |
 | Inline comments | **RE-RUN 2026-09-08 on `main` at `41ec264f`. Leading form: **1,372** (203 main / **1,169** test). Trailing form: **67**.** **The stamp of 1,183 had been stale since the twelfth close-out and two close-outs restamped other gates while leaving this one.** Reconciled line-for-line (rule 42), each window attributed to one file: `1,183 -> 1,180` at `bad67029` is `ContentRepositoryRoleVisibilityIntegrationTest` 3 -> 0; `1,180 -> 1,173` at `2bc62a20` is `MessagesControllerAdminTest` 7 -> 0 ([#318](https://github.com/themancalledzac/edens.zac.backend/pull/318)); `1,173 -> 1,169` at `f70c6c99` is `MessageRepositoryTest` 4 -> 0 ([#322](https://github.com/themancalledzac/edens.zac.backend/pull/322)). Main is `203 -> 203`, unmoved across every merge since `afa39d6f`. **All three are the delete-on-touch rule firing inside a code MR, not sweep MRs -- see working rule 59.** Use the `git grep` form below (rule 50). Measurement history: [history](2026-08-22-backend-cleanup-history.md#inline-comment-count-measurement-history). | ~300 net (also low) |
 
@@ -378,7 +378,7 @@ rule-36 gate greps `^- \[ \] \*\*S-` and none of them opened that way.
 the eleventh-run review, which proved S-29 and each sibling with an anonymous GET against a
 Testcontainers boot (slice A; write-up in [history](2026-08-22-backend-cleanup-history.md#full-board-review----run-2026-09-05-eleventh-run)). The first twenty-seven
 closed findings lived in auth, session, role-membership, share or actuator code. S-29 and S-32 to
-S-37 were all found on `/api/read/content/**` and `/api/read/collections/**`. Gate: `grep -c '^- \[ \] \*\*S-'` = **2** at [#313](https://github.com/themancalledzac/edens.zac.backend/pull/313). **This is the third cell rule 36 does not name; move it with the other two.**
+S-37 were all found on `/api/read/content/**` and `/api/read/collections/**`. Gate: `grep -c '^- \[ \] \*\*S-'` = **5** at the S-39/S-40 filing (2026-12-08). **This is the third cell rule 36 does not name; move it with the other two.**
 
 - [x] **S-29** (**HIGH**) anonymous `GET /api/read/content/images/search` returned every image, private client galleries included -- [#309](https://github.com/themancalledzac/edens.zac.backend/pull/309), 2026-09-05, with S-32 and S-34. A `publicOnly` flag on `ImageSearchRequest`, set from the route and never bindable, switches one `EXISTS` on a LISTED password-free membership. **Frontend owes `revalidateTag('search-images')` plus the location and tag tags** (D15). [Write-up](2026-08-22-backend-cleanup-history.md#s-29-s-32-and-s-34-outcome----2026-09-05).
 - [x] **S-32** (HIGH) the location page's orphan strip returned private-gallery images on a CDN-cacheable route -- [#309](https://github.com/themancalledzac/edens.zac.backend/pull/309), 2026-09-05. **The same predicate also drops content held by no collection at all, which the row did not price** -- the public location page will shrink. **Rider still open as S-35.**
@@ -422,6 +422,31 @@ S-37 were all found on `/api/read/content/**` and `/api/read/collections/**`. Ga
   **Mutation if patched:** grant, opt in, revoke the grant, assert the collection is absent from
   `findScopeCollectionIds` and false from `isCollectionInScope`, then drop the new `role_member`
   join from the `share_link_collection` arm of both queries.
+
+- [ ] **S-38** (LOW) **the AWS SDK bundles its own shaded jackson-core at 2.21.4.**
+  `software.amazon.awssdk:third-party-jackson-core` (AWS SDK 2.53.2, `pom.xml`) reports 2.21.4 in
+  its `PackageVersion.class`, inside the range of CVE-2026-89407 and CVE-2026-89425 (fixed in
+  2.21.7). The Jackson BOM override does not reach it, because the classes are relocated. It parses
+  AWS API responses only, so exposure is low. Filed 2026-12-08 from the PR #342 review (finding
+  6). **Fix:** bump `aws.sdk.version` once a release ships shaded jackson-core 2.21.7 or later;
+  check with the same `PackageVersion.class` read. Not urgent.
+
+- [ ] **S-39** (LOW, unverified) **local Docker dev may treat a LAN caller as admin.**
+  `docker-compose.yml` publishes port 8080 on `${BACKEND_BIND_ADDR:-0.0.0.0}`. If a request from
+  another machine arrives with the Docker gateway address and that address is in
+  `DEV_LOCAL_ADMIN_EXTRA_ADDRESSES`, `DevLocalAdminFilter` makes it admin. The README tells local
+  dev to set `BACKEND_BIND_ADDR=127.0.0.1`, but the compose default stays `0.0.0.0` because prod
+  leaves it unset on purpose (Amplify reaches EC2:8080 directly). The disk-import root check
+  (#344) limits what such a caller can read. Filed 2026-12-08 from the PR #342 review (finding 8).
+  **Fix:** once prod sets the bind address explicitly (or Caddy fronts it, #341), default it to
+  `127.0.0.1`. How Docker Desktop rewrites source addresses was not tested.
+- [ ] **S-40** (LOW) **under the `default` profile the BFF perimeter is off.** `InternalSecretFilter`
+  and the `Prod*Guard` beans are `@Profile("prod")`, so a box started with no profile serves every
+  route without the internal secret and with dev-grade secrets allowed. `deploy.sh` now refuses
+  any profile but exactly `prod` (#344), which covers deploys through it, not a container started
+  by hand. Filed 2026-12-08 (2026-12-04 review finding 9; PR #342 review question 1). **Fix:**
+  decide whether `default` should fail startup outside tests, or the perimeter should be on unless
+  `dev` is active.
 
 *(S-28's full body sat under this heading, ticked, from the sixth close-out until 2026-09-01, with
 its outcome paragraph orphaned under the Closed heading and attached to no bullet. Both are now one
@@ -852,8 +877,10 @@ no endpoint changed. Inventory and reasoning:
   2, `AdminControllerSetPeopleTest` 2; re-counted 2026-09-04, and the earlier 39 had no command). The trailing `// PENDING, PROCESSING, COMPLETED, FAILED` comment
   at `JobTrackingService:29` is a rule-37 violation on its own and a one-line fix that does not
   need the enum decision. Adding `COMPLETED_WITH_ERRORS` is **UNBLOCKED** -- there is no frontend
-  job-status poller at all, so the new enum value breaks no consumer. The job-status surface
-  is live: the Lightroom plugin polls it (answered 2026-12-04).
+  job-status poller at all, so the new enum value breaks no consumer. The Lightroom plugin does
+  not poll it either: it logs the `jobId` and stops (`PortfolioExportServiceProvider.lua`). In
+  prod, `GET /api/admin/content/images/jobs/{jobId}` always returns 404, because no job can be
+  created there. The route stays on `AdminController`; it was not moved to `DiskImportControllerDev`.
 - [ ] Verb-style routes `POST /collections/createCollection` and `POST /content/content` (plus a third the item missed, `GET /api/admin/collections/{slug}/update`). **Both confirmed live in the frontend** (`app/lib/api/collections.ts`, `app/lib/api/content.ts`, one caller each), with **62** backend test references (`git grep -c 'createCollection\|/content/content\|/update"' -- src/test/java | awk -F: '{s+=$NF} END {print s}'`, re-run 2026-09-04). All three routes re-verified exact: `AdminController:104`, `:220`, `:140`. The alias half is COLD; the retire half needs a frontend release.
 - [ ] Route the gallery-access save failure through an exception instead of a `saved()` boolean
   with a hand-built 400 (`CollectionAdminController`). **This is an undeclared wire change**: today
@@ -1116,18 +1143,11 @@ shipped 2026-08-30 in [#243](https://github.com/themancalledzac/edens.zac.backen
   and GIFs on location pages are filed separately as a `searchImages` widening.
 
 - [x] **How is disk import triggered?** **By the Lightroom export plugin** (`lightroom-portfolio-export`,
-  `PortfolioExportServiceProvider.lua`), against `http://localhost:8080`. Answered 2026-12-04. The
-  2026-12-04 security review found the routes read any path the server can read, so `ingest` and
-  `from-disk` moved to the `@Profile("dev")` `DiskImportControllerDev` and return 404 in prod.
-  `jobs/{jobId}` and `JobTrackingService` stay. *(Promoted 2026-09-05 from Appendix C, where it sat as the
-  "job-status endpoint may be dead" lead since 2026-08-24.)*
-  `POST /api/admin/content/images/{collectionId}/from-disk` (`AdminController:389`) returns 202 with a
-  `jobId` and `GET /api/admin/content/images/jobs/{jobId}` (`:419`) serves the status. No frontend
-  caller exists (live scan 2026-09-01), and nothing in this repo outside `ai_docs/reviews` invokes them
-  (`git grep -l -i 'from-disk\|fromDisk\|from_disk' -- '*.md' '*.sh' '*.yml' '*.json' ':!ai_docs/reviews'`
-  is empty). If the answer is "by hand with curl", both endpoints and `JobTrackingService` stay. If
-  "never", the whole surface plus the 72 test references counted on the MR 22 `JobStatus.status` row is
-  dead weight. One sentence settles it.
+  `PortfolioExportServiceProvider.lua`), against `http://localhost:8080`. Answered 2026-12-04.
+  `ingest` and `from-disk` live in the `@Profile("dev")` `DiskImportControllerDev` and return 404
+  in prod. Under `dev` they read only under `app.disk-import.allowed-roots`. The multipart
+  `rawFilePaths` field, which read a server path in every profile, is gone. `jobs/{jobId}` and
+  `JobTrackingService` stay.
 
 ### Parked by decision — waiting on nobody
 
