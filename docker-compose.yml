@@ -88,3 +88,33 @@ services:
       timeout: 10s
       retries: 3
       start_period: 60s
+
+  # HTTPS reverse proxy (Caddyfile). Off unless the "https" profile is active; deploy.sh turns it
+  # on when API_DOMAIN is set in .env. Runbook: ai_docs/ai_api_https_cutover.md
+  caddy:
+    image: caddy:2.10-alpine
+    profiles: ["https"]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      API_DOMAIN: ${API_DOMAIN:-}
+      GOMEMLIMIT: ${CADDY_GOMEMLIMIT:-48MiB}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          memory: ${CADDY_MEMORY_LIMIT:-64M}
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:

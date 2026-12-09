@@ -96,3 +96,29 @@ variable "environment" {
   type        = string
   default     = "production"
 }
+
+variable "backend_port_8080_public" {
+  description = <<-EOT
+    Keep the plain-HTTP backend port 8080 open to the internet. Defaults to true, which is
+    today's setup: Amplify calls http://<ip>:8080. Set to false only after Amplify's API_URL
+    points at https://<api domain> and login works (ai_docs/ai_api_https_cutover.md).
+  EOT
+  type        = bool
+  default     = true
+}
+
+variable "api_https_ports_open" {
+  description = "Open ports 80 and 443 to the internet for Caddy. Defaults to false, so a plain apply opens nothing (ai_docs/ai_api_https_cutover.md)."
+  type        = bool
+  default     = false
+}
+
+variable "create_elastic_ip" {
+  description = <<-EOT
+    Allocate an Elastic IP and attach it to the instance. Defaults to false. Turning it on
+    changes the instance's public IP immediately, so update the DNS record (and API_URL if it
+    still uses the IP) right after the apply.
+  EOT
+  type        = bool
+  default     = false
+}

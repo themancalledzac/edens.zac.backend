@@ -5,8 +5,8 @@
 # =============================================================================
 
 output "ec2_public_ip" {
-  description = "Public IP address of the portfolio EC2 instance"
-  value       = aws_instance.portfolio.public_ip
+  description = "Public IP of the instance: the Elastic IP when create_elastic_ip is on"
+  value       = var.create_elastic_ip ? aws_eip.portfolio[0].public_ip : aws_instance.portfolio.public_ip
 }
 
 output "s3_bucket_name" {

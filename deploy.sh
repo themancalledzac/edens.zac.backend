@@ -14,6 +14,11 @@
 # 1.8GB, so REQUIRED_FREE_MB defaults to 2000 and can be overridden (REQUIRED_FREE_MB=1500).
 # The escalated prune only runs when headroom is short, because re-pulling the base image costs
 # minutes. Never pass --remove-orphans: portfolio-postgres shows up as an orphan of this project.
+#
+# HTTPS: when .env sets API_DOMAIN, a healthy deploy also pulls and restarts the Caddy service
+# (compose profile "https", see Caddyfile). A failed pull only warns and keeps the image on the
+# host; the deploy fails only if /actuator/health does not answer through Caddy.
+# Unset, Caddy is never touched. Runbook: ai_docs/ai_api_https_cutover.md
 set -e
 
 echo "======================================"
@@ -199,6 +204,35 @@ wait_for_health || HEALTHY=false
 
 if [ "$HEALTHY" = true ]; then
   docker rmi "$IMAGE:previous" > /dev/null 2>&1 || true
+  API_DOMAIN_VALUE="$(env_value API_DOMAIN)"
+  if [ -n "$API_DOMAIN_VALUE" ]; then
+    echo ""
+    echo "API_DOMAIN is set; (re)starting Caddy for https://$API_DOMAIN_VALUE ..."
+    docker compose --profile https pull caddy \
+      || echo "WARNING: could not pull the Caddy image; using the one already on this host."
+    docker compose --profile https up -d --no-deps --force-recreate caddy \
+      || echo "WARNING: docker compose up for Caddy failed; checking whether HTTPS still answers."
+    CADDY_OK=false
+    for i in $(seq 1 $HEALTH_RETRIES); do
+      if curl -sf --max-time 5 --resolve "$API_DOMAIN_VALUE:443:127.0.0.1" \
+        "https://$API_DOMAIN_VALUE/actuator/health" > /dev/null 2>&1; then
+        echo "Caddy is serving https://$API_DOMAIN_VALUE (took ~$((i * 2))s)"
+        CADDY_OK=true
+        break
+      fi
+      sleep 2
+    done
+    if [ "$CADDY_OK" = false ]; then
+      docker compose --profile https logs --tail=40 caddy
+      echo ""
+      echo "======================================"
+      echo "DEPLOYMENT FAILED -- the backend is healthy, but https://$API_DOMAIN_VALUE is not"
+      echo "======================================"
+      echo "Caddy's logs are above. If Amplify already calls https://$API_DOMAIN_VALUE, the site is"
+      echo "down: see 'Emergency fallback' in ai_docs/ai_api_https_cutover.md."
+      exit 1
+    fi
+  fi
   echo ""
   echo "Container Status:"
   docker compose ps

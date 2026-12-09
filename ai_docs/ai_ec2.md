@@ -118,7 +118,7 @@ docker compose restart
 ### Configuration
 **File**: `docker compose.yml` (root of repo)
 **Image**: `edens.zac.backend:latest`
-**Port**: `8080` (exposed to host)
+**Port**: `8080`, published on `BACKEND_BIND_ADDR` (default `0.0.0.0`; `127.0.0.1` after the HTTPS cutover)
 **No local PostgreSQL**: Database service commented out, uses EC2 PostgreSQL
 
 **Environment variables**: the host's `~/portfolio-backend/.env` is built from
@@ -382,16 +382,20 @@ ls -la ~/portfolio-backend/repo/.env
 - Docker Compose plugin installed
 - Swap file configured (1GB, critical for ≤2GB RAM instances)
 
-**Ports to expose**:
+**Ports to expose** (`terraform/security.tf`):
 - `22` - SSH access
-- `80` - HTTP (Caddy redirect to HTTPS)
-- `443` - HTTPS (Caddy with Let's Encrypt)
-- `8080` - Application HTTP (direct, if no Caddy)
+- `8080` - Application HTTP. Amplify calls it directly today, unencrypted.
+- `80` - HTTP for Caddy's certificate challenge; everything else gets `426`. Behind `api_https_ports_open`, not yet applied.
+- `443` - HTTPS through Caddy. Behind `api_https_ports_open`, not yet applied.
 - ~~`5432`~~ - **Do NOT expose** — Use SSH tunnel instead
+
+Caddy is not running in production yet. The cutover that starts it, moves Amplify to HTTPS and
+then closes 8080 is in [ai_api_https_cutover.md](ai_api_https_cutover.md).
 
 **Security group inbound rules**:
 - SSH (22) from your IP
-- HTTP (8080) from 0.0.0.0/0 (if public API) or specific IPs
+- HTTP (8080) from 0.0.0.0/0 until the HTTPS cutover (`backend_port_8080_public`)
+- HTTP (80) and HTTPS (443) from 0.0.0.0/0 for Caddy
 - ~~PostgreSQL (5432)~~ — **Do NOT expose**. Use SSH tunnel: `ssh -L 5432:localhost:5432 ec2-user@<ip>`
 
 ## Notes for AI Agents

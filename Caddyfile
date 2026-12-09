@@ -1,0 +1,36 @@
+# HTTPS in front of the backend. Needs API_DOMAIN: without it this file does not parse.
+# Started by deploy.sh only when API_DOMAIN is set in .env.
+#
+# Caddy gets and renews a Let's Encrypt certificate for API_DOMAIN and proxies to the backend
+# container on the compose network.
+#
+# Port 80 answers every request with 426 and never redirects (auto_https disable_redirects): a
+# request sent to http:// has already put X-Internal-Secret on the wire, so it must fail loudly.
+# Caddy still answers the ACME HTTP-01 challenge on port 80 before the :80 site runs.
+#
+# The access log drops X-Internal-Secret (Caddy already redacts Cookie and Set-Cookie). It is how
+# the cutover runbook proves Amplify's requests arrive here.
+#
+# Headers: Caddy passes X-Real-IP and X-Internal-Secret through untouched and sets its own
+# X-Forwarded-For/-Proto/-Host. The backend keys on X-Real-IP (config/ClientIp.java), which the
+# frontend BFF sets to the browser's IP, so do not add a header_up for X-Real-IP here: it would
+# replace the browser's IP with Amplify's.
+#
+# Runbook: ai_docs/ai_api_https_cutover.md
+{
+	auto_https disable_redirects
+}
+
+{$API_DOMAIN} {
+	log {
+		format filter {
+			request>headers>X-Internal-Secret delete
+			request>headers>Cookie delete
+		}
+	}
+	reverse_proxy backend:8080
+}
+
+:80 {
+	respond "HTTPS only" 426
+}
